@@ -1,7 +1,7 @@
-use crate::stremio_app::{anime4k, gpu_video_processing};
 use crate::stremio_app::ipc;
 use crate::stremio_app::mpv_config;
 use crate::stremio_app::RPCResponse;
+use crate::stremio_app::{anime4k, gpu_video_processing};
 use flume::{Receiver, Sender};
 use libmpv2::{events::Event, Format, Mpv, SetData};
 use native_windows_gui::{self as nwg, PartialUi};

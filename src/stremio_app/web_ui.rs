@@ -1,17 +1,26 @@
 //! Serves the bundled Web UI (the `web` folder next to the executable) on a
 //! fixed loopback port. A fixed port keeps the page origin stable, so the
 //! login and settings kept in the WebView's storage survive restarts.
+//!
+//! Requests for anything that is not a Web UI file go to the local streaming
+//! server. The streaming server only sends CORS headers to Stremio's own
+//! origins; through this proxy the Web UI reaches it from its own origin, and
+//! the server stays closed to other sites.
 
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
-    net::{TcpListener, TcpStream},
+    io::{self, BufRead, BufReader, Read, Write},
+    net::{Shutdown, TcpListener, TcpStream},
     path::{Component, Path, PathBuf},
+    sync::Mutex,
     thread,
 };
 
 pub const WEB_UI_DIR: &str = "web";
 pub const WEB_UI_PORT: u16 = 11480;
+
+/// host:port of the local streaming server, once it is running.
+static BACKEND: Mutex<Option<String>> = Mutex::new(None);
 
 /// The bundled Web UI folder, when the install has one.
 pub fn bundled_dir() -> Option<PathBuf> {
@@ -19,8 +28,18 @@ pub fn bundled_dir() -> Option<PathBuf> {
     dir.join("index.html").is_file().then_some(dir)
 }
 
+/// Points the proxy at the local streaming server (`http://127.0.0.1:11470`).
+pub fn set_backend(server_url: &str) {
+    let address = url::Url::parse(server_url).ok().and_then(|url| {
+        let host = url.host_str()?.to_string();
+        let port = url.port_or_known_default()?;
+        Some(format!("{host}:{port}"))
+    });
+    *BACKEND.lock().unwrap() = address;
+}
+
 /// Starts serving `root` and returns the URL of the Web UI.
-pub fn serve(root: PathBuf) -> std::io::Result<String> {
+pub fn serve(root: PathBuf) -> io::Result<String> {
     let listener = TcpListener::bind(("127.0.0.1", WEB_UI_PORT))
         .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))?;
     let port = listener.local_addr()?.port();
@@ -35,30 +54,106 @@ pub fn serve(root: PathBuf) -> std::io::Result<String> {
     Ok(format!("http://127.0.0.1:{port}/"))
 }
 
-fn handle(mut stream: TcpStream, root: &Path) -> std::io::Result<()> {
+fn handle(mut stream: TcpStream, root: &Path) -> io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
     reader.read_line(&mut request_line)?;
-    // Drain the headers: nothing in them changes the answer.
-    let mut line = String::new();
-    while reader.read_line(&mut line)? > 2 {
-        line.clear();
+    let mut headers = Vec::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 || line.trim_end().is_empty() {
+            break;
+        }
+        headers.push(line.trim_end().to_string());
     }
 
     let mut parts = request_line.split_whitespace();
-    let method = parts.next().unwrap_or_default();
-    let target = parts.next().unwrap_or("/");
-    if method != "GET" && method != "HEAD" {
-        return respond(&mut stream, "405 Method Not Allowed", "text/plain", b"", true);
+    let method = parts.next().unwrap_or_default().to_string();
+    let target = parts.next().unwrap_or("/").to_string();
+
+    if method == "GET" || method == "HEAD" {
+        if let Some(path) = resolve(root, &target) {
+            let body = fs::read(&path)?;
+            return respond(
+                &mut stream,
+                "200 OK",
+                content_type(&path),
+                &body,
+                method == "HEAD",
+            );
+        }
     }
 
-    match resolve(root, target) {
-        Some(path) => {
-            let body = fs::read(&path)?;
-            respond(&mut stream, "200 OK", content_type(&path), &body, method == "HEAD")
-        }
-        None => respond(&mut stream, "404 Not Found", "text/plain", b"Not Found", method == "HEAD"),
+    let backend = BACKEND.lock().unwrap().clone();
+    match backend {
+        Some(backend) => proxy(stream, reader, &backend, &request_line, &headers),
+        None => respond(
+            &mut stream,
+            "404 Not Found",
+            "text/plain",
+            b"Not Found",
+            method == "HEAD",
+        ),
     }
+}
+
+/// Forwards one request to the streaming server and streams the answer back.
+/// The connection is closed after it, so every request is forwarded.
+fn proxy(
+    mut client: TcpStream,
+    mut client_reader: BufReader<TcpStream>,
+    backend: &str,
+    request_line: &str,
+    headers: &[String],
+) -> io::Result<()> {
+    let mut server = match TcpStream::connect(backend) {
+        Ok(server) => server,
+        Err(_) => return respond(&mut client, "502 Bad Gateway", "text/plain", b"", false),
+    };
+    let mut head = request_line.trim_end().to_string();
+    head.push_str("\r\n");
+    for header in headers {
+        let name = header
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        // Same origin for the server as for the page; one request per connection.
+        if matches!(name.as_str(), "connection" | "origin" | "keep-alive") {
+            continue;
+        }
+        head.push_str(header);
+        head.push_str("\r\n");
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    server.write_all(head.as_bytes())?;
+
+    // A request body (POST): what the reader already buffered, then the rest.
+    let length = headers
+        .iter()
+        .find_map(|header| {
+            let (name, value) = header.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse::<u64>().ok())?
+        })
+        .unwrap_or(0);
+    if length > 0 {
+        io::copy(&mut (&mut client_reader).take(length), &mut server)?;
+    }
+
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        let read = server.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        client.write_all(&buffer[..read])?;
+    }
+    client.flush()?;
+    client.shutdown(Shutdown::Write).ok();
+    Ok(())
 }
 
 fn respond(
@@ -67,7 +162,7 @@ fn respond(
     content_type: &str,
     body: &[u8],
     head_only: bool,
-) -> std::io::Result<()> {
+) -> io::Result<()> {
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
@@ -79,8 +174,8 @@ fn respond(
     stream.flush()
 }
 
-/// Maps a request target to a file under `root`. Paths that would leave the
-/// folder are refused; unknown paths without an extension get `index.html`.
+/// Maps a request target to a file under `root` (`/` is `index.html`).
+/// Paths that would leave the folder are refused.
 fn resolve(root: &Path, target: &str) -> Option<PathBuf> {
     let path = target.split(['?', '#']).next().unwrap_or("/");
     let path = urlencoding::decode(path).ok()?;
@@ -95,13 +190,7 @@ fn resolve(root: &Path, target: &str) -> Option<PathBuf> {
     if file.is_dir() {
         file.push("index.html");
     }
-    if file.is_file() {
-        Some(file)
-    } else if file.extension().is_none() {
-        Some(root.join("index.html")).filter(|index| index.is_file())
-    } else {
-        None
-    }
+    file.is_file().then_some(file)
 }
 
 fn content_type(path: &Path) -> &'static str {
@@ -158,7 +247,7 @@ mod tests {
             resolve(&root, "/assets/a%20b.js"),
             Some(root.join("assets").join("a b.js"))
         );
-        assert_eq!(resolve(&root, "/player/abc"), Some(root.join("index.html")));
+        assert_eq!(resolve(&root, "/settings"), None);
         assert_eq!(resolve(&root, "/missing.js"), None);
     }
 
@@ -168,6 +257,45 @@ mod tests {
         assert_eq!(resolve(&root, "/../secret.txt"), None);
         assert_eq!(resolve(&root, "/assets/..%2F..%2Fsecret.txt"), None);
         assert_eq!(resolve(&root, "/C:/Windows/win.ini"), None);
+    }
+
+    #[test]
+    fn forwards_other_paths_to_the_streaming_server() {
+        let backend = TcpListener::bind("127.0.0.1:0").unwrap();
+        let backend_url = format!("http://{}", backend.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut socket, _) = backend.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 1024];
+            while !String::from_utf8_lossy(&request).contains("{\"a\":1}") {
+                let read = socket.read(&mut buffer).unwrap();
+                request.extend_from_slice(&buffer[..read]);
+            }
+            let request = String::from_utf8_lossy(&request).to_string();
+            assert!(
+                request.starts_with("POST /settings HTTP/1.1\r\n"),
+                "{request}"
+            );
+            assert!(
+                !request.to_ascii_lowercase().contains("origin:"),
+                "{request}"
+            );
+            assert!(request.contains("Connection: close\r\n"), "{request}");
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .unwrap();
+        });
+        set_backend(&backend_url);
+        let url = serve(site()).unwrap();
+        let address = url.trim_start_matches("http://").trim_end_matches('/');
+        let mut stream = TcpStream::connect(address).unwrap();
+        stream
+            .write_all(b"POST /settings HTTP/1.1\r\nHost: x\r\nOrigin: http://127.0.0.1:11480\r\nContent-Type: application/json\r\nContent-Length: 7\r\n\r\n{\"a\":1}")
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.ends_with("ok"));
     }
 
     #[test]

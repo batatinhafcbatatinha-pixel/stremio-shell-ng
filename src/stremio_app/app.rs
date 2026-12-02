@@ -28,7 +28,8 @@ use winapi::{
 use crate::stremio_app::{
     constants::{
         safe_url, web_endpoint_with_streaming_server, APP_NAME, UPDATE_ENDPOINT, UPDATE_INTERVAL,
-        WEB_ENDPOINT, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
+        WEB_ENDPOINT, WINDOW_DEFAULT_HEIGHT, WINDOW_DEFAULT_WIDTH, WINDOW_MIN_HEIGHT,
+        WINDOW_MIN_WIDTH,
     },
     ipc::{CacheDirectoryRequest, RPCRequest, RPCResponse},
     mpv_config,
@@ -36,7 +37,7 @@ use crate::stremio_app::{
     stremio_player::Player,
     stremio_wevbiew::WebView,
     systray::SystemTray,
-    updater,
+    updater, web_ui,
     window_helper::WindowStyle,
     window_settings::WindowSettings,
     PipeServer,
@@ -232,7 +233,7 @@ impl MainWindow {
                     saved_style
                         .restore_window_placement(hwnd, window_settings.to_window_placement());
                 } else {
-                    saved_style.center_window(hwnd, WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+                    saved_style.center_window(hwnd, WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT);
                 }
             }
         }
@@ -639,6 +640,16 @@ impl MainWindow {
         }
     }
     fn load_webui(&self, server_url: Option<&str>) {
+        // The bundled Web UI reaches the streaming server through its own
+        // origin (see web_ui): that address is the server URL it gets.
+        let proxied_server_url = match server_url {
+            Some(server_url) if self.bundled_webui => {
+                web_ui::set_backend(server_url);
+                Some(self.webui_url.clone())
+            }
+            _ => None,
+        };
+        let server_url = proxied_server_url.as_deref().or(server_url);
         *self.local_server_url.lock().unwrap() = server_url
             .filter(|server_url| {
                 Url::parse(server_url).is_ok_and(|url| {

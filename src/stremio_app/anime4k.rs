@@ -147,12 +147,18 @@ mod tests {
 
     #[test]
     fn modes_parse_from_the_web_ui() {
-        assert_eq!(serde_json::from_str::<Anime4kMode>("\"a\"").unwrap(), Anime4kMode::A);
+        assert_eq!(
+            serde_json::from_str::<Anime4kMode>("\"a\"").unwrap(),
+            Anime4kMode::A
+        );
         assert_eq!(
             serde_json::from_str::<Anime4kMode>("\"c-fast\"").unwrap(),
             Anime4kMode::CFast
         );
-        assert_eq!(serde_json::from_str::<Anime4kMode>("\"off\"").unwrap(), Anime4kMode::Off);
+        assert_eq!(
+            serde_json::from_str::<Anime4kMode>("\"off\"").unwrap(),
+            Anime4kMode::Off
+        );
         assert!(serde_json::from_str::<Anime4kMode>("\"../evil.glsl\"").is_err());
     }
 

@@ -11,7 +11,7 @@ App de Windows do [fork do stremio-web](https://github.com/batatinhafcbatatinha-
 ```powershell
 # no stremio-web: pnpm run build
 cargo build --release
-.\scriptsork-assets.ps1 -Package   # web/, shaders/ e dist\StremioFork-portable.zip
+.\scripts\fork-assets.ps1 -Package   # web/, shaders/ e dist\StremioFork-portable.zip
 ```
 
 O instalador (`setup\Stremio.iss`, Inno Setup 6) já inclui `web/` e `shaders/`.

@@ -14,7 +14,7 @@ use crate::stremio_app::{
         DEV_ENDPOINT, IPC_ATTEMPTS, IPC_PATH, IPC_RETRY_DELAY, SERVER_IPC_KEY, STA_ENDPOINT,
         STREMIO_SERVER_DEV_MODE, WEB_ENDPOINT,
     },
-    MainWindow, SingleInstance,
+    web_ui, MainWindow, SingleInstance,
 };
 
 #[derive(Parser, Debug)]
@@ -98,7 +98,17 @@ fn main() {
         if opt.development { "true" } else { "false" },
     );
 
-    let webui_url = if opt.development && opt.webui_url == WEB_ENDPOINT {
+    // The bundled Web UI (the fork's) replaces the official one unless
+    // another one was asked for.
+    let bundled_webui_url = if !opt.development && !opt.staging && opt.webui_url == WEB_ENDPOINT {
+        web_ui::bundled_dir().and_then(|dir| web_ui::serve(dir).ok())
+    } else {
+        None
+    };
+    let bundled_webui = bundled_webui_url.is_some();
+    let webui_url = if let Some(url) = bundled_webui_url {
+        url
+    } else if opt.development && opt.webui_url == WEB_ENDPOINT {
         DEV_ENDPOINT.to_string()
     } else if opt.staging && opt.webui_url == WEB_ENDPOINT {
         STA_ENDPOINT.to_string()
@@ -111,6 +121,7 @@ fn main() {
         command,
         commands_server: RefCell::new(commands_server),
         webui_url,
+        bundled_webui,
         no_splash: opt.no_splash,
         dev_tools: opt.development || opt.dev_tools,
         start_hidden: opt.start_hidden,

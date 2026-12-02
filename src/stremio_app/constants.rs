@@ -2,7 +2,8 @@ use std::time::Duration;
 use url::Url;
 
 pub const APP_NAME: &str = "Stremio";
-pub const IPC_PATH: &str = "//./pipe/com.stremio5.";
+// Its own single-instance pipe, so the fork runs next to an official Stremio.
+pub const IPC_PATH: &str = "//./pipe/com.stremio-fork.";
 pub const IPC_ATTEMPTS: u32 = 10;
 pub const IPC_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub const DEV_ENDPOINT: &str = "http://127.0.0.1:11470";
@@ -47,11 +48,11 @@ pub const WHITELISTED_HOSTS: &[&str] = &[
     "imdb.com",
 ];
 
-pub fn web_endpoint_with_streaming_server(server_url: &str) -> String {
+pub fn web_endpoint_with_streaming_server(web_endpoint: &str, server_url: &str) -> String {
     let server_url = server_url.trim_end_matches('/');
     let streaming_server_url =
         url::form_urlencoded::byte_serialize(server_url.as_bytes()).collect::<String>();
-    let web_endpoint = WEB_ENDPOINT.trim_end_matches('/');
+    let web_endpoint = web_endpoint.trim_end_matches('/');
 
     format!("{web_endpoint}/#/?streamingServerUrl={streaming_server_url}")
 }

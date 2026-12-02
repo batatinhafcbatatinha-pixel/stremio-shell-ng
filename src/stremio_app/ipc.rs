@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{self, json};
 use std::cell::RefCell;
 
-use crate::stremio_app::gpu_video_processing;
+use crate::stremio_app::{anime4k, gpu_video_processing};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -83,6 +83,12 @@ impl RPCResponse {
                             "gpuVideoProcessing".to_string(),
                             "".to_string(),
                             gpu_video_processing::gpu_video_processing_supported().to_string(),
+                        ],
+                        vec![
+                            "".to_string(),
+                            "anime4k".to_string(),
+                            "".to_string(),
+                            anime4k::available().to_string(),
                         ],
                         vec![
                             "".to_string(),

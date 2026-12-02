@@ -1,3 +1,21 @@
+## Stremio Fork (este fork)
+
+App de Windows do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web), em Rust (WebView2 + mpv).
+
+- **Interface do fork embutida:** a pasta `web/` ao lado do `.exe` é servida em `http://127.0.0.1:11480/` (porta fixa, para o login e os ajustes ficarem guardados). Sem a pasta, o app abre a interface oficial, como antes.
+- **Anime4K:** os shaders oficiais (`shaders/anime4k`) rodam no mpv. O modo (A, B, C e as versões rápidas) é escolhido em Configurações › Dispositivo. A interface só manda o nome do modo; a lista de arquivos fica fixa no app.
+- **Convive com o Stremio oficial:** pipe de instância única próprio, outro AppId no instalador e o atualizador oficial desligado (ele trocaria o fork pelo app oficial).
+
+### Montar
+
+```powershell
+# no stremio-web: pnpm run build
+cargo build --release
+.\scriptsork-assets.ps1 -Package   # web/, shaders/ e dist\StremioFork-portable.zip
+```
+
+O instalador (`setup\Stremio.iss`, Inno Setup 6) já inclui `web/` e `shaders/`.
+
 ## Stremio shell: new gen
 
 A Windows-only shell using WebView2 and MPV

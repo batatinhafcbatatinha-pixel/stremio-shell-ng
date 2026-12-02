@@ -1,3 +1,4 @@
+pub mod anime4k;
 pub mod app;
 pub use app::MainWindow;
 pub mod discord;
@@ -18,3 +19,4 @@ pub mod window_settings;
 pub use named_pipe::{acquire_single_instance, PipeServer, SingleInstance};
 pub mod constants;
 pub mod updater;
+pub mod web_ui;

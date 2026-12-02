@@ -1,4 +1,4 @@
-use crate::stremio_app::gpu_video_processing;
+use crate::stremio_app::{anime4k, gpu_video_processing};
 use crate::stremio_app::ipc;
 use crate::stremio_app::mpv_config;
 use crate::stremio_app::RPCResponse;
@@ -915,6 +915,19 @@ fn create_message_thread(
                         current_display_output_state(&mpv, window_handle as HWND),
                         enabled,
                     );
+                }
+                InMsg(InMsgFn::MpvSetAnime4k, InMsgArgs::Anime4k(mode)) => {
+                    let list = anime4k::shader_dir()
+                        .map(|dir| mode.shader_list(&dir))
+                        .unwrap_or_default();
+                    let result = if list.is_empty() {
+                        mpv.command("change-list", &["glsl-shaders", "clr", ""])
+                    } else {
+                        mpv.command("change-list", &["glsl-shaders", "set", &list])
+                    };
+                    if let Err(error) = result {
+                        eprintln!("cannot set Anime4K shaders: '{error:#}'");
+                    }
                 }
                 InMsg(InMsgFn::MpvCommand, InMsgArgs::Cmd(cmd)) => {
                     send_command(cmd);

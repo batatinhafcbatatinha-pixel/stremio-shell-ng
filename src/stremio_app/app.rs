@@ -76,6 +76,9 @@ pub struct MainWindow {
     pub command: String,
     pub commands_server: RefCell<Option<PipeServer>>,
     pub webui_url: String,
+    /// The Web UI is the bundled one served by the shell: it gets the
+    /// streaming server URL like the official one.
+    pub bundled_webui: bool,
     pub no_splash: bool,
     pub dev_tools: bool,
     pub start_hidden: bool,
@@ -288,6 +291,9 @@ impl MainWindow {
         let force_update = self.force_update;
         let release_candidate = self.release_candidate;
         let autoupdater_setup_file = self.autoupdater_setup_file.clone();
+        // The official updater would replace the fork with the official app:
+        // with the bundled Web UI it only runs when an endpoint is given.
+        let updates_enabled = autoupdater_endpoint.is_some() || !self.bundled_webui;
 
         thread::spawn(move || {
             loop {
@@ -296,6 +302,11 @@ impl MainWindow {
                         break;
                     }
                 }
+            }
+            if !updates_enabled {
+                // Keep the channel open: the Web UI asks again on every load.
+                for _ in updater_rx.iter() {}
+                return;
             }
 
             loop {
@@ -639,10 +650,11 @@ impl MainWindow {
         if let Some(sender) = self.open_media_sender.borrow().as_ref() {
             sender.send(OpenRequest::Reset).ok();
         }
-        let endpoint = if self.webui_url.trim_end_matches('/') == WEB_ENDPOINT.trim_end_matches('/')
+        let endpoint = if self.bundled_webui
+            || self.webui_url.trim_end_matches('/') == WEB_ENDPOINT.trim_end_matches('/')
         {
             server_url
-                .map(web_endpoint_with_streaming_server)
+                .map(|server_url| web_endpoint_with_streaming_server(&self.webui_url, server_url))
                 .unwrap_or_else(|| self.webui_url.clone())
         } else {
             self.webui_url.clone()

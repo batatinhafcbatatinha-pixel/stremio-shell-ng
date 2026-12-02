@@ -1,3 +1,4 @@
+use crate::stremio_app::anime4k::Anime4kMode;
 use core::convert::TryFrom;
 use libmpv2::{events::PropertyData, mpv_end_file_reason, EndFileReason};
 use parse_display::{Display, FromStr};
@@ -160,6 +161,7 @@ pub enum InMsgFn {
     MpvCommand,
     MpvObserveProp,
     MpvSetGpuVideoProcessing,
+    MpvSetAnime4k,
 }
 stringable!(InMsgFn);
 // Bool
@@ -357,6 +359,7 @@ pub enum InMsgArgs {
     Cmd(CmdVal),
     ObProp(PropKey),
     Flag(bool),
+    Anime4k(Anime4kMode),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

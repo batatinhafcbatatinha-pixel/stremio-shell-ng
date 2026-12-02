@@ -333,3 +333,16 @@ fn subtitle_commands_require_deferred_selection_and_explicit_ids() {
         None
     );
 }
+
+#[test]
+fn set_anime4k_parses() {
+    use crate::stremio_app::anime4k::Anime4kMode;
+    let msg: InMsg = serde_json::from_str(r#"["mpv-set-anime4k", "b-fast"]"#).unwrap();
+    assert_eq!(
+        msg,
+        InMsg(InMsgFn::MpvSetAnime4k, InMsgArgs::Anime4k(Anime4kMode::BFast))
+    );
+    assert!(serde_json::from_str::<InMsg>(r#"["mpv-set-anime4k", "C:/x.glsl"]"#)
+        .map(|msg| !matches!(msg.1, InMsgArgs::Anime4k(_)))
+        .unwrap_or(true));
+}

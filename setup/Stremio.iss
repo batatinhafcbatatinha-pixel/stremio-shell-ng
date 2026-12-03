@@ -3,14 +3,13 @@
 
 #define MyAppName "Stremio Fork"
 #define MyAppExeName "stremio-shell-ng.exe"
-#define MyAppExeLocation SourcePath + "..\target\x86_64-pc-windows-msvc\release\" + MyAppExeName
+#define MyAppExeLocation SourcePath + "..\target\release\" + MyAppExeName
 #define MyAppVersion() GetVersionComponents(MyAppExeLocation, Local[0], Local[1], Local[2], Local[3]), \
   Str(Local[0]) + "." + Str(Local[1]) + "." + Str(Local[2])
 
 #define MyAppPublisher "Smart Code OOD"
 #define MyAppCopyright "Copyright © " + GetDateTimeString('yyyy', '', '') + " " + MyAppPublisher
-#define MyAppURL "https://www.stremio.com/"
-#define MyAppGoodbyeURL "https://www.strem.io/goodbye"
+#define MyAppURL "https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng"
 #define public Dependency_NoExampleSetup
 #include "CodeDependencies.iss"
 #include "FileAssociations.iss"
@@ -93,8 +92,6 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  ErrorCode: Integer;
 begin
   case (CurUninstallStep) of
     usUninstall: begin
@@ -108,7 +105,6 @@ begin
       if MsgBox(ExpandConstant('{cm:RemoveDataFolder}'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(ExpandConstant('{app}'), True, True, True);
     end;
-    usDone: ShellExec('', ExpandConstant('{#MyAppGoodbyeURL}'), '', '', SW_SHOW, ewNoWait, ErrorCode);
   end;
 end;
 
@@ -126,7 +122,6 @@ Name: "finnish"; MessagesFile: "compiler:Languages\Finnish.isl"
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 Name: "hebrew"; MessagesFile: "compiler:Languages\Hebrew.isl"
-Name: "icelandic"; MessagesFile: "compiler:Languages\Icelandic.isl"
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "norwegian"; MessagesFile: "compiler:Languages\Norwegian.isl"
@@ -154,7 +149,6 @@ finnish.RemoveDataFolder=Poistetaanko kaikki tiedot ja asetukset?
 french.RemoveDataFolder=Supprimer toutes les données et la configuration ?
 german.RemoveDataFolder=Alle Daten und Konfiguration entfernen?
 hebrew.RemoveDataFolder=Remove all data and configuration?
-icelandic.RemoveDataFolder=Fjarlægja öll gögn og stillingar?
 italian.RemoveDataFolder=Rimuovere tutti i dati e la configurazione?
 japanese.RemoveDataFolder=すべてのデータと構成を削除しますか?
 norwegian.RemoveDataFolder=Vil du fjerne all data og konfigurasjon?
@@ -170,7 +164,7 @@ ukrainian.RemoveDataFolder=Видалити всі дані та конфігу�
 [Tasks]
 Name: "runapp"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
-Name: "assoctorrent"; Description: "Open torrent files and magnet links with Stremio"
+Name: "assoctorrent"; Description: "Open torrent files and magnet links with Stremio Fork"; Flags: unchecked
 ;Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]

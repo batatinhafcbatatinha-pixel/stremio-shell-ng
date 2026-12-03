@@ -267,6 +267,8 @@ pub enum MpvCmd {
     Stop,
     SubAdd,
     SubRemove,
+    FrameStep,
+    FrameBackStep,
 }
 stringable!(MpvCmd);
 
@@ -278,13 +280,19 @@ pub enum CmdVal {
     LoadfileAt(String, String),
     SubAdd(String, String, String),
     SubRemove(String),
+    /// One decoded frame forward (pauses first), exact for any frame rate.
+    FrameStep,
+    /// One decoded frame back.
+    FrameBackStep,
 }
 impl CmdVal {
     pub fn media_transition(&self) -> Option<bool> {
         match self {
             Self::Stop => Some(false),
             Self::Loadfile(_) | Self::LoadfileAt(_, _) => Some(true),
-            Self::SubAdd(_, _, _) | Self::SubRemove(_) => None,
+            Self::SubAdd(_, _, _) | Self::SubRemove(_) | Self::FrameStep | Self::FrameBackStep => {
+                None
+            }
         }
     }
 }
@@ -294,6 +302,8 @@ impl TryFrom<Vec<String>> for CmdVal {
     fn try_from(command: Vec<String>) -> Result<Self, Self::Error> {
         match command.as_slice() {
             [name] if name == "stop" => Ok(Self::Stop),
+            [name] if name == "frame-step" => Ok(Self::FrameStep),
+            [name] if name == "frame-back-step" => Ok(Self::FrameBackStep),
             [name, url] if name == "loadfile" => Ok(Self::Loadfile(url.clone())),
             [name, url, mode, start]
                 if name == "loadfile" && mode == "replace" && is_safe_start_option(start) =>
@@ -348,6 +358,8 @@ impl From<CmdVal> for Vec<String> {
             CmdVal::SubRemove(track_id) => {
                 vec![MpvCmd::SubRemove.to_string(), track_id]
             }
+            CmdVal::FrameStep => vec![MpvCmd::FrameStep.to_string()],
+            CmdVal::FrameBackStep => vec![MpvCmd::FrameBackStep.to_string()],
         }
     }
 }

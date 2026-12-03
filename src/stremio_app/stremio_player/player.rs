@@ -824,14 +824,17 @@ fn create_message_thread(
                 Err(command) => command,
             };
             let media_transition = cmd.media_transition();
-            let (acknowledge, acknowledged) = flume::bounded(1);
-            if subtitle_request_sender
-                .send(SubtitleWorkerRequest::BeginMediaChange(acknowledge))
-                .is_err()
-                || acknowledged.recv().is_err()
-            {
-                eprintln!("mpv: subtitle worker stopped before media change");
-                return;
+            // Only loading or stopping changes the media (not a frame step).
+            if media_transition.is_some() {
+                let (acknowledge, acknowledged) = flume::bounded(1);
+                if subtitle_request_sender
+                    .send(SubtitleWorkerRequest::BeginMediaChange(acknowledge))
+                    .is_err()
+                    || acknowledged.recv().is_err()
+                {
+                    eprintln!("mpv: subtitle worker stopped before media change");
+                    return;
+                }
             }
             let parts: Vec<String> = cmd.into();
             if let Some((name, args)) = parts.split_first() {

@@ -346,3 +346,14 @@ fn set_anime4k_parses() {
         .map(|msg| !matches!(msg.1, InMsgArgs::Anime4k(_)))
         .unwrap_or(true));
 }
+
+#[test]
+fn command_frame_step() {
+    for (name, command) in [("frame-step", CmdVal::FrameStep), ("frame-back-step", CmdVal::FrameBackStep)] {
+        let parsed: CmdVal = serde_json::from_value(serde_json::json!([name])).unwrap();
+        assert_eq!(parsed, command);
+        assert_eq!(Vec::<String>::from(parsed), vec![name.to_string()]);
+        assert_eq!(command.media_transition(), None);
+    }
+    assert!(serde_json::from_value::<CmdVal>(serde_json::json!(["frame-step", "x"])).is_err());
+}

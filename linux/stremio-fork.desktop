@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Stremio Fork
+Comment=Filmes, séries e TV com o Stremio
+Exec=stremio-fork %U
+Icon=stremio-fork
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;
+MimeType=x-scheme-handler/stremio;x-scheme-handler/magnet;application/x-bittorrent;
+StartupWMClass=stremio-fork

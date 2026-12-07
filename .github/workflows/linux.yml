@@ -1,0 +1,85 @@
+# The Linux desktop app (linux/): the stremio-web fork as its Web UI, the
+# app, then a portable .tar.gz with Node and Stremio's streaming server.
+# The package is opened on a virtual display to check the Web UI and the
+# streaming server come up from it.
+name: Linux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "linux/**"
+      - "images/stremio.png"
+      - ".github/workflows/linux.yml"
+  pull_request:
+    paths:
+      - "linux/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Web UI (stremio-web fork)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: batatinhafcbatatinha-pixel/stremio-web
+          ref: main
+          path: stremio-web
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 11.8.0
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: stremio-web/.nvmrc
+
+      - name: Build the Web UI
+        working-directory: stremio-web
+        run: pnpm install && pnpm run build
+
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-dev libwebkit2gtk-4.1-dev libmpv-dev xvfb
+
+      - name: Format
+        working-directory: linux
+        run: cargo fmt --check
+
+      - name: Build the package
+        working-directory: linux
+        run: WEB="$GITHUB_WORKSPACE/stremio-web/build" sh package.sh
+
+      - name: Open the packaged app
+        run: |
+          mkdir -p smoke && tar -C smoke -xzf linux/dist/stremio-fork-linux-x86_64.tar.gz
+          export HOME="$PWD/smoke/home" && mkdir -p "$HOME"
+          xvfb-run -a smoke/stremio-fork/bin/stremio-fork > smoke/app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:11480/ > smoke/index.html && curl -sf http://127.0.0.1:11470/settings > /dev/null && break
+            sleep 1
+          done
+          cat smoke/app.log | grep -v MESA || true
+          grep -q '/__shell.js' smoke/index.html
+          curl -sf http://127.0.0.1:11480/settings > /dev/null   # the server through the app's own proxy
+          pkill -TERM -x stremio-fork
+          for i in $(seq 1 20); do pgrep -x stremio-fork > /dev/null || break; sleep 1; done
+          ! pgrep -x stremio-fork && ! pgrep -f 'server/server.js'
+          echo "Web UI, proxy and streaming server answered; the app and the server closed"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stremio-fork-linux
+          path: linux/dist/

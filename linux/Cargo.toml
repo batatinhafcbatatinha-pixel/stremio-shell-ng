@@ -1,0 +1,30 @@
+[package]
+name = "stremio-fork-linux"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+description = "Stremio Fork desktop app for Linux: the fork's Web UI in WebKitGTK over mpv, with the streaming server"
+
+[[bin]]
+name = "stremio-fork"
+path = "src/main.rs"
+
+[dependencies]
+# The player-protocol bridge and the Web UI server/proxy, shared with the
+# Android and iOS apps (stremio-mobile/core).
+stremio_mobile_core = { git = "https://github.com/batatinhafcbatatinha-pixel/stremio-mobile", rev = "0ee029d2901919cb8d449bedfe71267d11442863" }
+gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_38"] }
+glib = "0.18"
+javascriptcore = { package = "javascriptcore-rs", version = "1.1" }
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+# Its own workspace: the Windows app at the repository root does not build on Linux.
+[workspace]

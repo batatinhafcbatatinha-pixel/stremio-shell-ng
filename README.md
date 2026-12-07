@@ -1,6 +1,6 @@
 ## Stremio Fork (este fork)
 
-App de Windows do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web), em Rust (WebView2 + mpv).
+App de PC do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web), em Rust: Windows (WebView2 + mpv, na raiz) e Linux (WebKitGTK + mpv, em [`linux/`](#linux)).
 
 - **Interface do fork embutida:** a pasta `web/` ao lado do `.exe` é servida em `http://127.0.0.1:11480/` (porta fixa, para o login e os ajustes ficarem guardados). Sem a pasta, o app abre a interface oficial, como antes.
 - **Anime4K:** os shaders oficiais (`shaders/anime4k`) rodam no mpv. O modo (A, B, C e as versões rápidas) é escolhido em Configurações › Aparelho. A interface só manda o nome do modo; a lista de arquivos fica fixa no app.
@@ -11,7 +11,7 @@ App de Windows do [fork do stremio-web](https://github.com/batatinhafcbatatinha-
 
 ### Instalar
 
-Baixe o `StremioFork-portable.zip` em [Releases](https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng/releases), extraia e abra `stremio-shell-ng.exe` (precisa do WebView2, que já vem no Windows 10 e 11). Outras plataformas: veja o [README do stremio-web do fork](https://github.com/batatinhafcbatatinha-pixel/stremio-web#instalar).
+Baixe o `StremioFork-portable.zip` em [Releases](https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng/releases), extraia e abra `stremio-shell-ng.exe` (precisa do WebView2, que já vem no Windows 10 e 11). Linux: [abaixo](#linux). Outras plataformas: veja o [README do stremio-web do fork](https://github.com/batatinhafcbatatinha-pixel/stremio-web#instalar).
 
 ### Montar
 
@@ -22,6 +22,20 @@ cargo build --release
 ```
 
 O instalador (`setup\Stremio.iss`, Inno Setup 6) já inclui `web/` e `shaders/`.
+
+### Linux
+
+O app de Linux (`linux/`) mostra a mesma interface do fork, transparente, sobre o mpv (a render API do libmpv desenha numa `GtkGLArea` por baixo do WebKitGTK). O protocolo do player é o mesmo do app de Windows, traduzido pelo núcleo em Rust que os apps de celular também usam ([stremio-mobile/core](https://github.com/batatinhafcbatatinha-pixel/stremio-mobile/tree/main/core)); a interface não percebe a diferença.
+
+- **Servidor de streaming junto:** o pacote traz o Node oficial e o `server.js` da Stremio (conferidos por SHA-256 na montagem). O app o inicia sozinho, a menos que já haja um na porta 11470 (Stremio aberto, Docker); ao fechar o app, o servidor fecha junto, mesmo se o app for morto.
+- **Links magnet e `stremio://`:** `stremio-fork magnet:?…` (ou clicar num magnet no navegador, pelo atalho do menu) abre o link; com o app já aberto, vai para a mesma janela.
+- **Instalar:** baixe `stremio-fork-linux-x86_64.tar.gz` nos artefatos do workflow "Linux", extraia e rode `./install.sh` (copia para `~/.local` e cria o atalho no menu). Precisa do WebKitGTK 4.1 e do libmpv do sistema:
+  - Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-0 libmpv2`
+  - Fedora: `sudo dnf install webkit2gtk4.1 mpv-libs`
+  - Arch: `sudo pacman -S webkit2gtk-4.1 mpv`
+- **Montar:** com as bibliotecas `-dev` (no Ubuntu, `libgtk-3-dev libwebkit2gtk-4.1-dev libmpv-dev`) e o Rust: `WEB=<stremio-web>/build sh linux/package.sh` gera `linux/dist/`. Para desenvolver: `cargo run` em `linux/` com `STREMIO_FORK_WEB=<stremio-web>/build`; `STREMIO_FORK_DEVTOOLS=1` liga o inspetor e mostra o console da página na saída.
+
+Testado no Ubuntu 24.04 (WSL): interface, magnet, reprodução de torrent pelo mpv e encerramento. Ainda não testado numa distribuição com placa de vídeo de verdade (no WSL o OpenGL é por software).
 
 ## Stremio shell: new gen
 

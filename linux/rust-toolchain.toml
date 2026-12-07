@@ -1,0 +1,3 @@
+# The Linux app builds for the machine it runs on (the root file lists the Windows targets).
+[toolchain]
+channel = "stable"

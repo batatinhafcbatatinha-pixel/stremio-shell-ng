@@ -68,8 +68,8 @@ final class Player {
         for (name, value) in options { mpv_set_option_string(mpv, name, value) }
         // STREMIO_FORK_DEVTOOLS: mpv's own log in the app's output.
         if ProcessInfo.processInfo.environment["STREMIO_FORK_DEVTOOLS"] != nil {
-            mpv_set_option_string(mpv, "terminal", "yes")
             mpv_set_option_string(mpv, "msg-level", "all=v")
+            mpv_request_log_messages(mpv, "v")
         }
         guard mpv_initialize(mpv) >= 0 else { return nil }
         queue.async { [weak self] in self?.eventLoop() }
@@ -105,6 +105,12 @@ final class Player {
             let id = event.pointee.event_id
             if id == MPV_EVENT_SHUTDOWN { break }
             if id == MPV_EVENT_NONE { continue }
+            if id == MPV_EVENT_LOG_MESSAGE, let data = event.pointee.data {
+                let log = data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+                NSLog("[mpv/%@] %@", String(cString: log.prefix),
+                      String(cString: log.text).trimmingCharacters(in: .newlines))
+                continue
+            }
             var messages: [String] = []
             if id == MPV_EVENT_PROPERTY_CHANGE, let data = event.pointee.data {
                 let property = data.assumingMemoryBound(to: mpv_event_property.self).pointee

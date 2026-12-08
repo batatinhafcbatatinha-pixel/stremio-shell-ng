@@ -1,6 +1,6 @@
 ## Stremio Fork (este fork)
 
-App de PC do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web), em Rust: Windows (WebView2 + mpv, na raiz) e Linux (WebKitGTK + mpv, em [`linux/`](#linux)).
+App de PC do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web), em Rust: Windows (WebView2 + mpv, na raiz), Linux (WebKitGTK + mpv, em [`linux/`](#linux)) e macOS (WKWebView + mpv, em [`macos/`](#macos)).
 
 - **Interface do fork embutida:** a pasta `web/` ao lado do `.exe` é servida em `http://127.0.0.1:11480/` (porta fixa, para o login e os ajustes ficarem guardados). Sem a pasta, o app abre a interface oficial, como antes.
 - **Anime4K:** os shaders oficiais (`shaders/anime4k`) rodam no mpv. O modo (A, B, C e as versões rápidas) é escolhido em Configurações › Aparelho. A interface só manda o nome do modo; a lista de arquivos fica fixa no app.
@@ -13,7 +13,7 @@ App de PC do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel
 
 ### Instalar
 
-Baixe o `StremioFork-portable.zip` em [Releases](https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng/releases), extraia e abra `stremio-shell-ng.exe` (precisa do WebView2, que já vem no Windows 10 e 11). Linux: [abaixo](#linux). Outras plataformas: veja o [README do stremio-web do fork](https://github.com/batatinhafcbatatinha-pixel/stremio-web#instalar).
+Baixe o `StremioFork-portable.zip` em [Releases](https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng/releases), extraia e abra `stremio-shell-ng.exe` (precisa do WebView2, que já vem no Windows 10 e 11). Linux e macOS: [abaixo](#linux). Outras plataformas: veja o [README do stremio-web do fork](https://github.com/batatinhafcbatatinha-pixel/stremio-web#instalar).
 
 ### Montar
 
@@ -39,6 +39,17 @@ O app de Linux (`linux/`) mostra a mesma interface do fork, transparente, sobre 
 - **Montar:** com as bibliotecas `-dev` (no Ubuntu, `libgtk-3-dev libwebkit2gtk-4.1-dev libmpv-dev`) e o Rust: `WEB=<stremio-web>/build sh linux/package.sh` gera `linux/dist/`. Para desenvolver: `cargo run` em `linux/` com `STREMIO_FORK_WEB=<stremio-web>/build`; `STREMIO_FORK_DEVTOOLS=1` liga o inspetor e mostra o console da página na saída.
 
 Testado no Ubuntu 24.04 (WSL): interface, magnet, reprodução de torrent pelo mpv e encerramento. Ainda não testado numa distribuição com placa de vídeo de verdade (no WSL o OpenGL é por software).
+
+### macOS
+
+O app de macOS (`macos/`) é o mesmo arranjo, em Swift: a interface do fork num WKWebView transparente sobre o mpv ([MPVKit](https://github.com/mpvkit/MPVKit), Metal), com o mesmo núcleo em Rust do app de Linux (o mesmo commit). Universal (Apple Silicon e Intel), macOS 12 ou mais novo.
+
+- **Servidor de streaming dentro do app:** o Node.js e o `server.js` oficial vão em `Contents/Resources/server`; se o Stremio já estiver aberto, o app usa o servidor dele.
+- **Miniplayer e picture-in-picture:** como no Windows e no Linux. No picture-in-picture a janela vira um player de 480×270 que flutua sobre as outras (e em todas as mesas), no canto inferior direito da tela, e volta como estava. Tela cheia é a do macOS.
+- **Links:** o app abre `stremio://` e `magnet:`.
+- **Instalar:** baixe `stremio-fork-macos.zip` nos artefatos do workflow "macOS", extraia e arraste o `Stremio Fork.app` para Aplicativos. O app não é assinado pela Apple: na primeira vez, clique com o botão direito › Abrir (ou rode `xattr -dr com.apple.quarantine "/Applications/Stremio Fork.app"`).
+- **Montar:** com o Xcode, o `xcodegen` e o Rust com os alvos `aarch64-apple-darwin` e `x86_64-apple-darwin`: `WEB=<stremio-web>/build sh macos/package.sh` gera `macos/dist/`. Para desenvolver, abra o `StremioFork.xcodeproj` que ele cria; `STREMIO_FORK_WEB` troca a interface e `STREMIO_FORK_DEVTOOLS=1` liga o inspetor do Safari.
+- **Ainda não testado num Mac de verdade:** o CI monta o app e o abre num Mac virtual (interface, proxy e servidor de streaming respondem), mas a reprodução de vídeo não foi conferida.
 
 ## Stremio shell: new gen
 

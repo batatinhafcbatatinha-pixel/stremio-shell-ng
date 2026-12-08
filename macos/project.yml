@@ -1,0 +1,80 @@
+# XcodeGen spec: `xcodegen generate` writes StremioFork.xcodeproj.
+# package.sh fills in what it needs: build/core/libstremio_mobile.a (the Rust
+# core), web/ (the stremio-web fork build), server/ (Node and server.js) and
+# Resources/AppIcon.icns.
+name: StremioFork
+options:
+  bundleIdPrefix: io.github.batatinha
+  developmentLanguage: en
+  deploymentTarget:
+    macOS: "12.0"
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    from: 0.40.0
+targets:
+  StremioFork:
+    type: application
+    platform: macOS
+    sources:
+      - path: StremioFork
+        excludes:
+          - Info.plist
+      - path: web
+        type: folder
+        buildPhase: resources
+        optional: true
+      - path: server
+        type: folder
+        buildPhase: resources
+        optional: true
+      - path: Resources
+        buildPhase: resources
+        optional: true
+    info:
+      path: StremioFork/Info.plist
+      properties:
+        CFBundleName: Stremio Fork
+        CFBundleDisplayName: Stremio Fork
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, pt]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleIconFile: AppIcon
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.entertainment
+        NSHighResolutionCapable: true
+        NSPrincipalClass: NSApplication
+        # Addons and streams come from anywhere, some over plain http.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: The streaming server and the Web UI run on this computer.
+        CFBundleURLTypes:
+          - CFBundleURLName: Stremio link
+            CFBundleURLSchemes: [stremio]
+          - CFBundleURLName: Magnet link
+            CFBundleURLSchemes: [magnet]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.batatinha.stremio.desktop
+        PRODUCT_NAME: Stremio Fork
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: StremioFork/Bridging-Header.h
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/build/core
+        OTHER_LDFLAGS: -lstremio_mobile -lresolv -lc++
+        ARCHS: "arm64 x86_64"
+        ONLY_ACTIVE_ARCH: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        DEAD_CODE_STRIPPING: YES
+        COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+      - sdk: WebKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: Metal.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework

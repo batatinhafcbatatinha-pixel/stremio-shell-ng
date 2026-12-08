@@ -1,0 +1,90 @@
+# The macOS desktop app (macos/): the stremio-web fork as its Web UI over
+# mpv (MPVKit), the Rust core of the Linux app, Node and Stremio's streaming
+# server inside the app; a universal, unsigned .zip. The packaged app is
+# opened to check the Web UI and the streaming server come up from it.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "macos/**"
+      - "linux/Cargo.toml"
+      - "images/stremio.png"
+      - ".github/workflows/macos.yml"
+  pull_request:
+    paths:
+      - "macos/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Web UI (stremio-web fork)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: batatinhafcbatatinha-pixel/stremio-web
+          ref: main
+          path: stremio-web
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 11.8.0
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: stremio-web/.nvmrc
+
+      - name: Build the Web UI
+        working-directory: stremio-web
+        run: pnpm install && pnpm run build
+
+      - name: Tools
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          brew install xcodegen
+
+      - name: Build the app
+        working-directory: macos
+        run: WEB="$GITHUB_WORKSPACE/stremio-web/build" sh package.sh
+
+      - name: Open the packaged app
+        run: |
+          mkdir -p smoke && ditto -x -k macos/dist/stremio-fork-macos.zip smoke
+          "smoke/Stremio Fork.app/Contents/MacOS/Stremio Fork" > smoke/app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:11480/ > smoke/index.html && curl -sf http://127.0.0.1:11470/settings > /dev/null && break
+            sleep 1
+          done
+          sleep 10
+          screencapture -x smoke/screen.png || true
+          cat smoke/app.log || true
+          grep -q '/__shell.js' smoke/index.html
+          curl -sf http://127.0.0.1:11480/settings > /dev/null   # the server through the app's own proxy
+          pkill -TERM -x "Stremio Fork"
+          for i in $(seq 1 20); do pgrep -x "Stremio Fork" > /dev/null || break; sleep 1; done
+          ! pgrep -x "Stremio Fork" && ! pgrep -f 'server/server.js'
+          echo "Web UI, proxy and streaming server answered; the app and the server closed"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stremio-fork-macos-screen
+          path: smoke/screen.png
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stremio-fork-macos
+          path: macos/dist/

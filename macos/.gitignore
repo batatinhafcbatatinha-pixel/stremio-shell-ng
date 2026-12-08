@@ -1,0 +1,7 @@
+# Made by package.sh
+/build/
+/web/
+/server/
+/Resources/
+/dist/
+/StremioFork.xcodeproj/

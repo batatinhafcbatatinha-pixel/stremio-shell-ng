@@ -72,7 +72,7 @@ jobs:
           done
           sleep 10
           screencapture -x smoke/screen.png || true
-          grep -Ev "^ *VK_|^The following"\|^The following" smoke/app.log | head -150 || true
+          grep -Ev "^ *VK_|^The following" smoke/app.log | head -150 || true
           grep -q '/__shell.js' smoke/index.html
           curl -sf http://127.0.0.1:11480/settings > /dev/null   # the server through the app's own proxy
           pkill -TERM -x "Stremio Fork"

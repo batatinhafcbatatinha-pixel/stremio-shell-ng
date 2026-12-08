@@ -274,13 +274,15 @@ mod tests {
             let request = String::from_utf8_lossy(&request).to_string();
             assert!(
                 request.starts_with("POST /settings HTTP/1.1\r\n"),
-                "{request}"
+                "{}",
+                request
             );
             assert!(
                 !request.to_ascii_lowercase().contains("origin:"),
-                "{request}"
+                "{}",
+                request
             );
-            assert!(request.contains("Connection: close\r\n"), "{request}");
+            assert!(request.contains("Connection: close\r\n"), "{}", request);
             socket
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
                 .unwrap();
@@ -294,7 +296,7 @@ mod tests {
             .unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
-        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{}", response);
         assert!(response.ends_with("ok"));
     }
 
@@ -310,7 +312,7 @@ mod tests {
         let mut response = Vec::new();
         stream.read_to_end(&mut response).unwrap();
         let text = String::from_utf8_lossy(&response);
-        assert!(text.starts_with("HTTP/1.1 200 OK"), "{text}");
+        assert!(text.starts_with("HTTP/1.1 200 OK"), "{}", text);
         assert!(text.contains("Content-Type: application/wasm"));
         assert!(response.ends_with(&[0, 97, 115, 109]));
     }

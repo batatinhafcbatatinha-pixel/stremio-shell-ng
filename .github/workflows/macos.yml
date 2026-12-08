@@ -88,8 +88,7 @@ jobs:
           python3 - "$report" <<'PY'
           import json, sys
           text = open(sys.argv[1]).read()
-          header, _, body = text.partition("
-")
+          header, _, body = text.partition(chr(10))
           report = json.loads(body)
           print(json.dumps(report.get("exception"), indent=1), report.get("asi"), report.get("lastExceptionBacktrace") is not None)
           images = report.get("usedImages", [])

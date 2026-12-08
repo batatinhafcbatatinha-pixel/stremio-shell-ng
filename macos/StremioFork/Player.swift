@@ -71,8 +71,13 @@ final class Player {
             mpv_set_option_string(mpv, "msg-level", "all=v")
             mpv_request_log_messages(mpv, "v")
         }
-        guard mpv_initialize(mpv) >= 0 else { return nil }
+        // Events (and the log) flow from the start: initialising already
+        // opens the video output.
         queue.async { [weak self] in self?.eventLoop() }
+        guard mpv_initialize(mpv) >= 0 else {
+            destroy()
+            return nil
+        }
     }
 
     func observe(_ name: String, format: Int) {

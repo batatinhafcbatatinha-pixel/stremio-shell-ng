@@ -2,14 +2,16 @@
 
 App de PC do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web), em Rust: Windows (WebView2 + mpv, na raiz), Linux (WebKitGTK + mpv, em [`linux/`](#linux)) e macOS (WKWebView + mpv, em [`macos/`](#macos)).
 
-- **Interface do fork embutida:** a pasta `web/` ao lado do `.exe` é servida em `http://127.0.0.1:11480/` (porta fixa, para o login e os ajustes ficarem guardados). Sem a pasta, o app abre a interface oficial, como antes.
-- **Anime4K:** os shaders oficiais (`shaders/anime4k`) rodam no mpv. O modo (A, B, C e as versões rápidas) é escolhido em Configurações › Aparelho. A interface só manda o nome do modo; a lista de arquivos fica fixa no app.
-- **Convive com o Stremio oficial:** pipe de instância única próprio, outro AppId no instalador e o atualizador oficial desligado (ele trocaria o fork pelo app oficial).
+### O que muda em relação ao original
 
-- **Janela pequena:** mínimo de 400×260 (abre em 1000×600 na primeira vez).
-- **Picture-in-picture:** a interface pede `win-set-pip` e a janela vira um player de 480×270 (na escala da tela), sempre visível, no canto inferior direito da tela onde está; ao sair, volta ao tamanho, posição, maximizada e "sempre visível" de antes. A interface fica sabendo por `win-pip-changed` (e o handshake anuncia `pictureInPicture`). Entrar em tela cheia sai do picture-in-picture.
-- **Miniplayer:** a interface põe o vídeo do mpv num quadro no canto (`video-margin-ratio-*`) e abre um buraco nesse lugar da página.
-- **Servidor de streaming pela mesma origem:** o servidor da interface repassa ao servidor de streaming tudo que não é arquivo da interface, porque o servidor oficial só libera CORS para as origens da Stremio.
+- **Interface do fork embutida:** X-Ray na pausa, Assistir juntos, Sala de cinema estilo party do Xbox 360, faixa de frames estilo Netflix, temas e o resto do [fork do web](https://github.com/batatinhafcbatatinha-pixel/stremio-web#o-que-este-fork-adiciona).
+- **Anime4K:** shaders de upscale de anime no mpv, com modo escolhido em Configurações › Aparelho.
+- **Linux e macOS:** o mesmo app nas três plataformas, com o servidor de streaming junto.
+- **Picture-in-picture:** a janela vira um player pequeno, sempre visível, no canto da tela.
+- **Miniplayer:** o vídeo continua num quadro no canto enquanto você navega.
+- **Quadro a quadro:** avança e volta um quadro de cada vez pelo mpv.
+- **Convive com o Stremio oficial:** instância, instalador e atualizador separados, sem um trocar o outro.
+- **Janela pequena:** dá para encolher até 400×260.
 
 ### Instalar
 

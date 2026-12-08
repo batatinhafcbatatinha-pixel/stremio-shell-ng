@@ -15,6 +15,11 @@ on:
     paths:
       - "linux/**"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,7 +84,10 @@ jobs:
           ! pgrep -x stremio-fork && ! pgrep -f 'server/server.js'
           echo "Web UI, proxy and streaming server answered; the app and the server closed"
 
+      # Only in a release (release.yml calls this workflow with release: true).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release
         with:
-          name: stremio-fork-linux
-          path: linux/dist/
+          name: linux
+          path: linux/dist/*.tar.gz
+          retention-days: 1

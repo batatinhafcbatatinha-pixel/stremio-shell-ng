@@ -23,6 +23,8 @@ cargo build --release
 .\scripts\fork-assets.ps1 -Package   # web/, shaders/ e dist\StremioFork-portable.zip
 ```
 
+**Release:** em Actions › Release › Run workflow (com a tag, ou vazio para `v<versão>-fork.<n>`). Ele monta Windows, Linux e macOS e publica os três num release só; se nenhum Mac do GitHub pegar o build do macOS, o release sai sem ele. Os builds de push e pull request não guardam artefatos.
+
 O instalador (`setup\Stremio.iss`, Inno Setup 6) já inclui `web/` e `shaders/`.
 
 ### Linux
@@ -32,7 +34,7 @@ O app de Linux (`linux/`) mostra a mesma interface do fork, transparente, sobre 
 - **Servidor de streaming junto:** o pacote traz o Node oficial e o `server.js` da Stremio (conferidos por SHA-256 na montagem). O app o inicia sozinho, a menos que já haja um na porta 11470 (Stremio aberto, Docker); ao fechar o app, o servidor fecha junto, mesmo se o app for morto.
 - **Links magnet e `stremio://`:** `stremio-fork magnet:?…` (ou clicar num magnet no navegador, pelo atalho do menu) abre o link; com o app já aberto, vai para a mesma janela.
 - **Miniplayer e picture-in-picture:** como no Windows. No picture-in-picture a janela vira um player de 480×270, sempre visível, no canto inferior direito da tela, e volta ao tamanho e lugar de antes (no X11; no Wayland quem decide onde a janela fica é o compositor).
-- **Instalar:** baixe `stremio-fork-linux-x86_64.tar.gz` nos artefatos do workflow "Linux", extraia e rode `./install.sh` (copia para `~/.local` e cria o atalho no menu). Precisa do WebKitGTK 4.1 e do libmpv do sistema:
+- **Instalar:** baixe `stremio-fork-linux-x86_64.tar.gz` em [Releases](https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng/releases), extraia e rode `./install.sh` (copia para `~/.local` e cria o atalho no menu). Precisa do WebKitGTK 4.1 e do libmpv do sistema:
   - Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-0 libmpv2`
   - Fedora: `sudo dnf install webkit2gtk4.1 mpv-libs`
   - Arch: `sudo pacman -S webkit2gtk-4.1 mpv`
@@ -47,7 +49,7 @@ O app de macOS (`macos/`) é o mesmo arranjo, em Swift: a interface do fork num 
 - **Servidor de streaming dentro do app:** o Node.js e o `server.js` oficial vão em `Contents/Resources/server`; se o Stremio já estiver aberto, o app usa o servidor dele.
 - **Miniplayer e picture-in-picture:** como no Windows e no Linux. No picture-in-picture a janela vira um player de 480×270 que flutua sobre as outras (e em todas as mesas), no canto inferior direito da tela, e volta como estava. Tela cheia é a do macOS.
 - **Links:** o app abre `stremio://` e `magnet:`.
-- **Instalar:** baixe `stremio-fork-macos.zip` nos artefatos do workflow "macOS", extraia e arraste o `Stremio Fork.app` para Aplicativos. O app não é assinado pela Apple: na primeira vez, clique com o botão direito › Abrir (ou rode `xattr -dr com.apple.quarantine "/Applications/Stremio Fork.app"`).
+- **Instalar:** baixe `stremio-fork-macos.zip` em [Releases](https://github.com/batatinhafcbatatinha-pixel/stremio-shell-ng/releases), extraia e arraste o `Stremio Fork.app` para Aplicativos. O app não é assinado pela Apple: na primeira vez, clique com o botão direito › Abrir (ou rode `xattr -dr com.apple.quarantine "/Applications/Stremio Fork.app"`).
 - **Montar:** com o Xcode, o `xcodegen` e o Rust com os alvos `aarch64-apple-darwin` e `x86_64-apple-darwin`: `WEB=<stremio-web>/build sh macos/package.sh` gera `macos/dist/`. Para desenvolver, abra o `StremioFork.xcodeproj` que ele cria; `STREMIO_FORK_WEB` troca a interface e `STREMIO_FORK_DEVTOOLS=1` liga o inspetor do Safari e o log do mpv; `STREMIO_FORK_NO_VIDEO=1` abre sem o mpv.
 - **Ainda não testado num Mac de verdade:** o CI monta o app e o abre num Mac virtual (interface, proxy e servidor de streaming respondem), mas a reprodução de vídeo não foi conferida.
 

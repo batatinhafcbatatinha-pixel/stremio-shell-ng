@@ -88,6 +88,7 @@ pub struct MainWindow {
     pub release_candidate: bool,
     pub autoupdater_setup_file: Arc<Mutex<Option<PathBuf>>>,
     pub requested_fullscreen: Arc<Mutex<Option<bool>>>,
+    pub requested_pip: Arc<Mutex<Option<bool>>>,
     pub requested_cache_directory: Arc<Mutex<Option<CacheDirectoryRequest>>>,
     pub requested_mpv_config: Arc<Mutex<Option<u64>>>,
     pub requested_interface_scale: Arc<Mutex<Option<u64>>>,
@@ -142,6 +143,9 @@ pub struct MainWindow {
     #[nwg_control]
     #[nwg_events(OnNotice: [Self::on_toggle_fullscreen_notice] )]
     pub toggle_fullscreen_notice: nwg::Notice,
+    #[nwg_control]
+    #[nwg_events(OnNotice: [Self::on_pip_notice] )]
+    pub pip_notice: nwg::Notice,
     #[nwg_control]
     #[nwg_events(OnNotice: [Self::on_set_interface_scale_notice] )]
     pub set_interface_scale_notice: nwg::Notice,
@@ -371,6 +375,7 @@ impl MainWindow {
         }); // thread
 
         let toggle_fullscreen_sender = self.toggle_fullscreen_notice.sender();
+        let pip_sender = self.pip_notice.sender();
         let set_interface_scale_sender = self.set_interface_scale_notice.sender();
         let quit_sender = self.quit_notice.sender();
         let hide_splash_sender = self.hide_splash_notice.sender();
@@ -379,6 +384,7 @@ impl MainWindow {
 
         let discord_rpc = DiscordRpc::new(web_tx.clone());
         let requested_fullscreen = self.requested_fullscreen.clone();
+        let requested_pip = self.requested_pip.clone();
         let requested_cache_directory = self.requested_cache_directory.clone();
         let cache_directory_sender = self.cache_directory_notice.sender();
         let requested_mpv_config = self.requested_mpv_config.clone();
@@ -485,6 +491,16 @@ impl MainWindow {
                         {
                             *requested_fullscreen.lock().unwrap() = Some(fullscreen);
                             toggle_fullscreen_sender.notice();
+                        }
+                    }
+                    Some("win-set-pip") => {
+                        if let Some(pip) = msg
+                            .get_params()
+                            .and_then(|params| params.get("pip"))
+                            .and_then(|value| value.as_bool())
+                        {
+                            *requested_pip.lock().unwrap() = Some(pip);
+                            pip_sender.notice();
                         }
                     }
                     Some("quit") => quit_sender.notice(),
@@ -833,10 +849,11 @@ impl MainWindow {
         self.transmit_window_state_change();
     }
     fn save_window_settings(&self) {
+        // Full screen and picture-in-picture are not the window the user chose.
         if self
             .saved_window_style
             .try_borrow()
-            .map(|style| style.full_screen)
+            .map(|style| style.full_screen || style.is_pip())
             .unwrap_or(false)
         {
             return;
@@ -856,6 +873,10 @@ impl MainWindow {
                     .unwrap()
                     .take()
                     .unwrap_or(!saved_style.full_screen);
+                if target && saved_style.is_pip() {
+                    saved_style.set_pip(hwnd, false);
+                    self.send_to_webui(RPCResponse::pip_change(false));
+                }
                 saved_style.set_full_screen(hwnd, target);
                 self.tray.tray_topmost.set_enabled(!saved_style.full_screen);
                 self.tray
@@ -864,6 +885,37 @@ impl MainWindow {
             }
         }
         self.transmit_window_visibility_change();
+    }
+    fn on_pip_notice(&self) {
+        let Some(pip) = self.requested_pip.lock().unwrap().take() else {
+            return;
+        };
+        let Some(hwnd) = self.window.handle.hwnd() else {
+            return;
+        };
+        let state = if let Ok(mut saved_style) = self.saved_window_style.try_borrow_mut() {
+            saved_style.set_pip(hwnd, pip);
+            self.tray
+                .tray_topmost
+                .set_checked((saved_style.ex_style as u32 & WS_EX_TOPMOST) == WS_EX_TOPMOST);
+            Some((saved_style.is_pip(), saved_style.full_screen))
+        } else {
+            None
+        };
+        if let Some((pip, full_screen)) = state {
+            self.send_to_webui(RPCResponse::pip_change(pip));
+            if !full_screen {
+                // Entering picture-in-picture may have left full screen.
+                self.transmit_window_visibility_change();
+            }
+        }
+    }
+    fn send_to_webui(&self, message: String) {
+        if let Ok(channel) = self.webview.channel.try_borrow() {
+            if let Some((web_tx, _)) = channel.as_ref() {
+                web_tx.send(message).ok();
+            }
+        }
     }
     fn on_set_interface_scale_notice(&self) {
         let scale = self.requested_interface_scale.lock().unwrap().take();

@@ -7,6 +7,8 @@ App de PC do [fork do stremio-web](https://github.com/batatinhafcbatatinha-pixel
 - **Convive com o Stremio oficial:** pipe de instância única próprio, outro AppId no instalador e o atualizador oficial desligado (ele trocaria o fork pelo app oficial).
 
 - **Janela pequena:** mínimo de 400×260 (abre em 1000×600 na primeira vez).
+- **Picture-in-picture:** a interface pede `win-set-pip` e a janela vira um player de 480×270 (na escala da tela), sempre visível, no canto inferior direito da tela onde está; ao sair, volta ao tamanho, posição, maximizada e "sempre visível" de antes. A interface fica sabendo por `win-pip-changed` (e o handshake anuncia `pictureInPicture`). Entrar em tela cheia sai do picture-in-picture.
+- **Miniplayer:** a interface põe o vídeo do mpv num quadro no canto (`video-margin-ratio-*`) e abre um buraco nesse lugar da página.
 - **Servidor de streaming pela mesma origem:** o servidor da interface repassa ao servidor de streaming tudo que não é arquivo da interface, porque o servidor oficial só libera CORS para as origens da Stremio.
 
 ### Instalar

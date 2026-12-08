@@ -4,13 +4,39 @@ use winapi::shared::minwindef::DWORD;
 use winapi::shared::windef::HWND;
 use winapi::um::dwmapi::DwmSetWindowAttribute;
 use winapi::um::winuser::{
-    GetForegroundWindow, GetMonitorInfoA, GetSystemMetrics, GetWindowLongA, GetWindowRect,
-    IsIconic, IsZoomed, MonitorFromWindow, SetForegroundWindow, SetWindowLongA, SetWindowPlacement,
-    SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
+    GetClientRect, GetDpiForWindow, GetForegroundWindow, GetMonitorInfoA, GetSystemMetrics,
+    GetWindowLongA, GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, MonitorFromWindow,
+    SetForegroundWindow, SetWindowLongA, SetWindowPlacement, SetWindowPos, ShowWindow, GWL_EXSTYLE,
+    GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, MONITORINFO, MONITOR_DEFAULTTONEAREST, SM_CXSCREEN,
+    SM_CYSCREEN, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_RESTORE,
     WINDOWPLACEMENT, WS_CAPTION, WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE,
     WS_EX_TOPMOST, WS_EX_WINDOWEDGE, WS_THICKFRAME,
 };
+
+// Picture-in-picture: the video area of the small window (16:9), and its
+// distance from the screen's corner, at 100% scale.
+pub const PIP_WIDTH: i32 = 480;
+pub const PIP_HEIGHT: i32 = 270;
+const PIP_MARGIN: i32 = 16;
+
+/// Where the window was before picture-in-picture, to put it back.
+#[derive(Clone, Copy)]
+pub struct PipSaved {
+    placement: WINDOWPLACEMENT,
+    topmost: bool,
+}
+
+/// The small window's frame for a work area (the screen without the taskbar):
+/// a 16:9 video area plus the window's borders, in the bottom right corner.
+pub fn pip_frame(work: (i32, i32, i32, i32), borders: (i32, i32), dpi: i32) -> (i32, i32, i32, i32) {
+    let (left, top, right, bottom) = work;
+    let scale = |value: i32| value * dpi / 96;
+    let width = cmp::min(scale(PIP_WIDTH) + borders.0, right - left);
+    let height = cmp::min(scale(PIP_HEIGHT) + borders.1, bottom - top);
+    let x = cmp::max(left, right - width - scale(PIP_MARGIN));
+    let y = cmp::max(top, bottom - height - scale(PIP_MARGIN));
+    (x, y, width, height)
+}
 
 const DWMWA_CAPTION_COLOR: DWORD = 35;
 const DWMWA_TEXT_COLOR: DWORD = 36;
@@ -38,6 +64,7 @@ pub struct WindowStyle {
     pub size: (i32, i32),
     pub style: i32,
     pub ex_style: i32,
+    pub pip: Option<PipSaved>,
 }
 
 impl WindowStyle {
@@ -194,9 +221,114 @@ impl WindowStyle {
         }
         self.ex_style = unsafe { GetWindowLongA(hwnd, GWL_EXSTYLE) };
     }
+    pub fn is_pip(&self) -> bool {
+        self.pip.is_some()
+    }
+    /// Picture-in-picture: the window shrinks to a small one, always on top,
+    /// in the bottom right corner of its screen; leaving it puts the window
+    /// back where it was (maximized and on top or not, as before).
+    pub fn set_pip(&mut self, hwnd: HWND, pip: bool) {
+        if pip == self.pip.is_some() {
+            return;
+        }
+        if pip {
+            if self.full_screen {
+                self.set_full_screen(hwnd, false);
+            }
+            unsafe {
+                let mut placement: WINDOWPLACEMENT = mem::zeroed();
+                placement.length = mem::size_of::<WINDOWPLACEMENT>() as u32;
+                if GetWindowPlacement(hwnd, &mut placement) == 0 {
+                    eprintln!("GetWindowPlacement failed");
+                    return;
+                }
+                let topmost =
+                    GetWindowLongA(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST == WS_EX_TOPMOST;
+                if IsZoomed(hwnd) != 0 || IsIconic(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                }
+                let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                let mut monitor_info: MONITORINFO = mem::zeroed();
+                monitor_info.cbSize = mem::size_of_val(&monitor_info) as u32;
+                if GetMonitorInfoA(monitor, &mut monitor_info) == 0 {
+                    eprintln!("GetMonitorInfoA failed");
+                    return;
+                }
+                let mut window = mem::zeroed();
+                let mut client = mem::zeroed();
+                GetWindowRect(hwnd, &mut window);
+                GetClientRect(hwnd, &mut client);
+                let borders = (
+                    (window.right - window.left) - (client.right - client.left),
+                    (window.bottom - window.top) - (client.bottom - client.top),
+                );
+                let work = monitor_info.rcWork;
+                let (x, y, width, height) = pip_frame(
+                    (work.left, work.top, work.right, work.bottom),
+                    borders,
+                    GetDpiForWindow(hwnd) as i32,
+                );
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                );
+                self.pip = Some(PipSaved { placement, topmost });
+            }
+        } else if let Some(saved) = self.pip.take() {
+            unsafe {
+                SetWindowPlacement(hwnd, &saved.placement);
+                SetWindowPos(
+                    hwnd,
+                    if saved.topmost {
+                        HWND_TOPMOST
+                    } else {
+                        HWND_NOTOPMOST
+                    },
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
+                );
+            }
+        }
+        self.ex_style = unsafe { GetWindowLongA(hwnd, GWL_EXSTYLE) };
+    }
     pub fn set_active(&mut self, hwnd: HWND) {
         unsafe {
             SetForegroundWindow(hwnd);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pip_frame_sits_in_the_bottom_right_corner() {
+        // 1920x1080 with a 48 px taskbar, 16 px of borders and a 39 px title bar.
+        let (x, y, width, height) = pip_frame((0, 0, 1920, 1032), (16, 39), 96);
+        assert_eq!((width, height), (480 + 16, 270 + 39));
+        assert_eq!((x, y), (1920 - 496 - 16, 1032 - 309 - 16));
+    }
+
+    #[test]
+    fn pip_frame_follows_the_screen_scale() {
+        let (_, _, width, height) = pip_frame((0, 0, 3840, 2100), (0, 0), 192);
+        assert_eq!((width, height), (960, 540));
+    }
+
+    #[test]
+    fn pip_frame_stays_inside_a_small_screen() {
+        // Second monitor left of the main one, smaller than the window.
+        let (x, y, width, height) = pip_frame((-400, 0, 0, 300), (16, 39), 96);
+        assert!(x >= -400 && y >= 0);
+        assert!(x + width <= 0 && y + height <= 300);
     }
 }

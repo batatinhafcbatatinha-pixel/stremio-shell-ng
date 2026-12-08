@@ -116,6 +116,12 @@ impl RPCResponse {
                         ],
                         vec![
                             "".to_string(),
+                            "pictureInPicture".to_string(),
+                            "".to_string(),
+                            "true".to_string(),
+                        ],
+                        vec![
+                            "".to_string(),
                             "mpvConfig".to_string(),
                             "".to_string(),
                             mpv_config.unwrap_or_default().to_string(),
@@ -149,6 +155,12 @@ impl RPCResponse {
     pub fn state_change(state: u32) -> String {
         Self::response_message(Some(json!(["win-state-changed" ,{
             "state": state,
+        }])))
+    }
+    /// The window entered or left picture-in-picture (win-set-pip).
+    pub fn pip_change(pip: bool) -> String {
+        Self::response_message(Some(json!(["win-pip-changed", {
+            "pip": pip,
         }])))
     }
     pub fn update_available() -> String {

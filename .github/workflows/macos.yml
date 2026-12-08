@@ -79,6 +79,32 @@ jobs:
           ! pgrep -x "Stremio Fork" && ! pgrep -f 'server/server.js'
           echo "Web UI, proxy and streaming server answered; the app and the server closed"
 
+      - name: Crash report
+        if: failure()
+        run: |
+          report=$(ls -t ~/Library/Logs/DiagnosticReports/Stremio* /Library/Logs/DiagnosticReports/Stremio* 2>/dev/null | head -1)
+          [ -n "$report" ] || { echo "no crash report"; exit 0; }
+          echo "$report"
+          python3 - "$report" <<'PY'
+          import json, sys
+          text = open(sys.argv[1]).read()
+          header, _, body = text.partition("
+")
+          report = json.loads(body)
+          print(json.dumps(report.get("exception"), indent=1), report.get("asi"), report.get("lastExceptionBacktrace") is not None)
+          images = report.get("usedImages", [])
+          threads = report.get("threads", [])
+          for thread in threads:
+              if not thread.get("triggered"):
+                  continue
+              for frame in thread.get("frames", [])[:30]:
+                  image = images[frame["imageIndex"]] if frame.get("imageIndex") is not None and frame["imageIndex"] < len(images) else {}
+                  print(image.get("name", "?"), frame.get("symbol", hex(frame.get("imageOffset", 0))))
+          for frame in (report.get("lastExceptionBacktrace") or [])[:30]:
+              image = images[frame["imageIndex"]] if frame.get("imageIndex") is not None and frame["imageIndex"] < len(images) else {}
+              print("exc:", image.get("name", "?"), frame.get("symbol", hex(frame.get("imageOffset", 0))))
+          PY
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -1,5 +1,4 @@
 import AppKit
-import Metal
 import WebKit
 
 /// mpv underneath, the Web UI on top (transparent where there is no
@@ -77,12 +76,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKScript
         window.contentView = container
 
         Core.setPictureInPicture(true)
-        // mpv draws with Vulkan over Metal (MoltenVK), which aborts the whole
-        // process on a Mac without a Metal GPU (virtual machines): there the
-        // app opens without video. STREMIO_FORK_NO_VIDEO does the same.
-        if MTLCreateSystemDefaultDevice() == nil {
-            NSLog("No Metal GPU: the app opens without video")
-        } else if ProcessInfo.processInfo.environment["STREMIO_FORK_NO_VIDEO"] == nil {
+        // STREMIO_FORK_NO_VIDEO: the app without mpv.
+        if ProcessInfo.processInfo.environment["STREMIO_FORK_NO_VIDEO"] == nil {
             player = Player(view: videoView) { [weak self] message in self?.deliver(message) }
             if player == nil { NSLog("mpv: could not start (the video will not show)") }
         }

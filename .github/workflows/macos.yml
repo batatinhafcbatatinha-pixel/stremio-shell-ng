@@ -84,19 +84,19 @@ jobs:
       - name: Open the packaged app (with mpv)
         env:
           STREMIO_FORK_DEVTOOLS: "1"
-          MVK_CONFIG_LOG_LEVEL: "4"
         run: |
           "smoke/Stremio Fork.app/Contents/MacOS/Stremio Fork" > smoke/video.log 2>&1 &
           sleep 25
-          grep -Ev "VK_|The following" smoke/video.log | tail -120
+          grep -Ev "VK_|The following" smoke/video.log | tail -80
           if ! pgrep -x "Stremio Fork" > /dev/null; then
             echo "The app is not running; its last system log lines:"
             log show --last 2m --style compact --predicate 'process == "Stremio Fork" and (messageType == error or messageType == fault)' | tail -60 || true
             exit 1
           fi
+          ! grep -q "no OpenGL render context\|mpv: could not start" smoke/video.log
           pkill -TERM -x "Stremio Fork"
           for i in $(seq 1 20); do pgrep -x "Stremio Fork" > /dev/null || break; sleep 1; done
-          echo "The app ran with mpv and closed"
+          echo "The app ran with mpv (render context made) and closed"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

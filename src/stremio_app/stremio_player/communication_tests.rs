@@ -340,16 +340,24 @@ fn set_anime4k_parses() {
     let msg: InMsg = serde_json::from_str(r#"["mpv-set-anime4k", "b-fast"]"#).unwrap();
     assert_eq!(
         msg,
-        InMsg(InMsgFn::MpvSetAnime4k, InMsgArgs::Anime4k(Anime4kMode::BFast))
+        InMsg(
+            InMsgFn::MpvSetAnime4k,
+            InMsgArgs::Anime4k(Anime4kMode::BFast)
+        )
     );
-    assert!(serde_json::from_str::<InMsg>(r#"["mpv-set-anime4k", "C:/x.glsl"]"#)
-        .map(|msg| !matches!(msg.1, InMsgArgs::Anime4k(_)))
-        .unwrap_or(true));
+    assert!(
+        serde_json::from_str::<InMsg>(r#"["mpv-set-anime4k", "C:/x.glsl"]"#)
+            .map(|msg| !matches!(msg.1, InMsgArgs::Anime4k(_)))
+            .unwrap_or(true)
+    );
 }
 
 #[test]
 fn command_frame_step() {
-    for (name, command) in [("frame-step", CmdVal::FrameStep), ("frame-back-step", CmdVal::FrameBackStep)] {
+    for (name, command) in [
+        ("frame-step", CmdVal::FrameStep),
+        ("frame-back-step", CmdVal::FrameBackStep),
+    ] {
         let parsed: CmdVal = serde_json::from_value(serde_json::json!([name])).unwrap();
         assert_eq!(parsed, command);
         assert_eq!(Vec::<String>::from(parsed), vec![name.to_string()]);

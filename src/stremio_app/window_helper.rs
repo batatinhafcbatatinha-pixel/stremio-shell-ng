@@ -28,7 +28,11 @@ pub struct PipSaved {
 
 /// The small window's frame for a work area (the screen without the taskbar):
 /// a 16:9 video area plus the window's borders, in the bottom right corner.
-pub fn pip_frame(work: (i32, i32, i32, i32), borders: (i32, i32), dpi: i32) -> (i32, i32, i32, i32) {
+pub fn pip_frame(
+    work: (i32, i32, i32, i32),
+    borders: (i32, i32),
+    dpi: i32,
+) -> (i32, i32, i32, i32) {
     let (left, top, right, bottom) = work;
     let scale = |value: i32| value * dpi / 96;
     let width = cmp::min(scale(PIP_WIDTH) + borders.0, right - left);

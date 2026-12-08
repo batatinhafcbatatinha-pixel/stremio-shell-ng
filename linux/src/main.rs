@@ -303,7 +303,10 @@ fn run_action(action: &Value, player: mpv::Mpv) {
         }
         Some("pip") => WINDOW.with(|window| {
             if let Some(window) = window.borrow().as_ref() {
-                set_pip(window, action.get("on").and_then(Value::as_bool).unwrap_or(false));
+                set_pip(
+                    window,
+                    action.get("on").and_then(Value::as_bool).unwrap_or(false),
+                );
             }
         }),
         Some("fullscreen") => WINDOW.with(|window| {
@@ -591,7 +594,10 @@ mod tests {
     #[test]
     fn pip_goes_to_the_bottom_right_corner() {
         // 1920x1080 with a 32 px top panel.
-        assert_eq!(pip_position((0, 32, 1920, 1048), (480, 270)), (1920 - 480 - 16, 32 + 1048 - 270 - 16));
+        assert_eq!(
+            pip_position((0, 32, 1920, 1048), (480, 270)),
+            (1920 - 480 - 16, 32 + 1048 - 270 - 16)
+        );
     }
 
     #[test]

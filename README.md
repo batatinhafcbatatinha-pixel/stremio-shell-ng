@@ -31,6 +31,7 @@ O app de Linux (`linux/`) mostra a mesma interface do fork, transparente, sobre 
 
 - **Servidor de streaming junto:** o pacote traz o Node oficial e o `server.js` da Stremio (conferidos por SHA-256 na montagem). O app o inicia sozinho, a menos que já haja um na porta 11470 (Stremio aberto, Docker); ao fechar o app, o servidor fecha junto, mesmo se o app for morto.
 - **Links magnet e `stremio://`:** `stremio-fork magnet:?…` (ou clicar num magnet no navegador, pelo atalho do menu) abre o link; com o app já aberto, vai para a mesma janela.
+- **Miniplayer e picture-in-picture:** como no Windows. No picture-in-picture a janela vira um player de 480×270, sempre visível, no canto inferior direito da tela, e volta ao tamanho e lugar de antes (no X11; no Wayland quem decide onde a janela fica é o compositor).
 - **Instalar:** baixe `stremio-fork-linux-x86_64.tar.gz` nos artefatos do workflow "Linux", extraia e rode `./install.sh` (copia para `~/.local` e cria o atalho no menu). Precisa do WebKitGTK 4.1 e do libmpv do sistema:
   - Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-0 libmpv2`
   - Fedora: `sudo dnf install webkit2gtk4.1 mpv-libs`

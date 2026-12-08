@@ -180,6 +180,85 @@ fn deliver(message: &str) {
     });
 }
 
+// Picture-in-picture: the window shrinks to a small one, always on top, in
+// the bottom right corner of its screen (placing it needs X11: on Wayland the
+// compositor decides where it goes), and comes back as it was.
+const PIP_SIZE: (i32, i32) = (480, 270);
+const PIP_MARGIN: i32 = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PipSaved {
+    size: (i32, i32),
+    position: (i32, i32),
+    maximized: bool,
+}
+
+thread_local! {
+    static PIP: RefCell<Option<PipSaved>> = const { RefCell::new(None) };
+}
+
+/// Where the small window goes in a work area (x, y, width, height): the
+/// bottom right corner, inside it even when it is smaller than the window.
+fn pip_position(work: (i32, i32, i32, i32), size: (i32, i32)) -> (i32, i32) {
+    let (x, y, width, height) = work;
+    (
+        (x + width - size.0 - PIP_MARGIN).max(x),
+        (y + height - size.1 - PIP_MARGIN).max(y),
+    )
+}
+
+fn is_fullscreen(window: &gtk::ApplicationWindow) -> bool {
+    window
+        .window()
+        .map(|gdk| gdk.state().contains(gtk::gdk::WindowState::FULLSCREEN))
+        .unwrap_or(false)
+}
+
+fn set_pip(window: &gtk::ApplicationWindow, on: bool) {
+    let active = PIP.with(|pip| pip.borrow().is_some());
+    if on && !active {
+        if is_fullscreen(window) {
+            window.unfullscreen();
+        }
+        let saved = PipSaved {
+            size: window.size(),
+            position: window.position(),
+            maximized: window.is_maximized(),
+        };
+        if saved.maximized {
+            window.unmaximize();
+        }
+        window.resize(PIP_SIZE.0, PIP_SIZE.1);
+        window.set_keep_above(true);
+        let work = window
+            .window()
+            .and_then(|gdk| gdk.display().monitor_at_window(&gdk))
+            .map(|monitor| monitor.workarea());
+        if let Some(work) = work {
+            let (x, y) = pip_position((work.x(), work.y(), work.width(), work.height()), PIP_SIZE);
+            window.move_(x, y);
+        }
+        PIP.with(|pip| *pip.borrow_mut() = Some(saved));
+    } else if !on {
+        if let Some(saved) = PIP.with(|pip| pip.borrow_mut().take()) {
+            window.set_keep_above(false);
+            window.move_(saved.position.0, saved.position.1);
+            window.resize(saved.size.0, saved.size.1);
+            if saved.maximized {
+                window.maximize();
+            } else {
+                // Some window managers place a window that grows where they
+                // like: once it has its size, it goes back where it was.
+                let window = window.clone();
+                glib::timeout_add_local_once(Duration::from_millis(150), move || {
+                    window.move_(saved.position.0, saved.position.1);
+                });
+            }
+        }
+    }
+    deliver(&bridge::pip_changed(PIP.with(|pip| pip.borrow().is_some())));
+}
+
 fn run_action(action: &Value, player: mpv::Mpv) {
     let text = |key: &str| {
         action
@@ -222,9 +301,18 @@ fn run_action(action: &Value, player: mpv::Mpv) {
                 let _ = Command::new("xdg-open").arg(url).spawn();
             }
         }
+        Some("pip") => WINDOW.with(|window| {
+            if let Some(window) = window.borrow().as_ref() {
+                set_pip(window, action.get("on").and_then(Value::as_bool).unwrap_or(false));
+            }
+        }),
         Some("fullscreen") => WINDOW.with(|window| {
             if let Some(window) = window.borrow().as_ref() {
                 if action.get("on").and_then(Value::as_bool).unwrap_or(false) {
+                    // Full screen leaves picture-in-picture.
+                    if PIP.with(|pip| pip.borrow().is_some()) {
+                        set_pip(window, false);
+                    }
                     window.fullscreen();
                 } else {
                     window.unfullscreen();
@@ -418,6 +506,7 @@ fn main() {
 
     let server_child = start_streaming_server();
     server::set_tv(false);
+    bridge::set_picture_in_picture(true);
     let webui = match server::start(web_dir) {
         Ok(url) => url,
         Err(error) => {
@@ -493,4 +582,20 @@ fn main() {
     player.command(&["quit".to_string()]);
     let _ = events.join();
     player.destroy();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pip_goes_to_the_bottom_right_corner() {
+        // 1920x1080 with a 32 px top panel.
+        assert_eq!(pip_position((0, 32, 1920, 1048), (480, 270)), (1920 - 480 - 16, 32 + 1048 - 270 - 16));
+    }
+
+    #[test]
+    fn pip_stays_inside_a_small_screen() {
+        assert_eq!(pip_position((1920, 0, 400, 300), (480, 270)), (1920, 14));
+    }
 }

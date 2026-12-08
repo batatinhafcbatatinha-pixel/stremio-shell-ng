@@ -76,8 +76,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKScript
         window.contentView = container
 
         Core.setPictureInPicture(true)
-        player = Player(view: videoView) { [weak self] message in self?.deliver(message) }
-        if player == nil { NSLog("mpv: could not start (the video will not show)") }
+        // STREMIO_FORK_NO_VIDEO: the app without mpv (machines with no GPU, like CI).
+        if ProcessInfo.processInfo.environment["STREMIO_FORK_NO_VIDEO"] == nil {
+            player = Player(view: videoView) { [weak self] message in self?.deliver(message) }
+            if player == nil { NSLog("mpv: could not start (the video will not show)") }
+        }
     }
 
     /// Opens the Web UI (after the streaming server is up).

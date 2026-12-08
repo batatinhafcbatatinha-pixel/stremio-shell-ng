@@ -66,6 +66,11 @@ final class Player {
             ("tls-verify", "no"),
         ]
         for (name, value) in options { mpv_set_option_string(mpv, name, value) }
+        // STREMIO_FORK_DEVTOOLS: mpv's own log in the app's output.
+        if ProcessInfo.processInfo.environment["STREMIO_FORK_DEVTOOLS"] != nil {
+            mpv_set_option_string(mpv, "terminal", "yes")
+            mpv_set_option_string(mpv, "msg-level", "all=v")
+        }
         guard mpv_initialize(mpv) >= 0 else { return nil }
         queue.async { [weak self] in self?.eventLoop() }
     }

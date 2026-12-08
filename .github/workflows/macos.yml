@@ -61,7 +61,9 @@ jobs:
         working-directory: macos
         run: WEB="$GITHUB_WORKSPACE/stremio-web/build" sh package.sh
 
-      - name: Open the packaged app
+      - name: Open the packaged app (no video)
+        env:
+          STREMIO_FORK_NO_VIDEO: "1"
         run: |
           mkdir -p smoke && ditto -x -k macos/dist/stremio-fork-macos.zip smoke
           "smoke/Stremio Fork.app/Contents/MacOS/Stremio Fork" > smoke/app.log 2>&1 &
@@ -71,11 +73,7 @@ jobs:
           done
           sleep 10
           screencapture -x smoke/screen.png || true
-          grep -Ev "VK_|The following" smoke/app.log | head -150 || true
-          if ! pgrep -x "Stremio Fork" > /dev/null; then
-            echo "The app is not running; its last system log lines:"
-            log show --last 5m --style compact --predicate 'process == "Stremio Fork"' | tail -120 || true
-          fi
+          cat smoke/app.log
           grep -q '/__shell.js' smoke/index.html
           curl -sf http://127.0.0.1:11480/settings > /dev/null   # the server through the app's own proxy
           pkill -TERM -x "Stremio Fork"
@@ -83,30 +81,22 @@ jobs:
           ! pgrep -x "Stremio Fork" && ! pgrep -f 'server/server.js'
           echo "Web UI, proxy and streaming server answered; the app and the server closed"
 
-      - name: Crash report
-        if: failure()
+      - name: Open the packaged app (with mpv)
+        env:
+          STREMIO_FORK_DEVTOOLS: "1"
+          MVK_CONFIG_LOG_LEVEL: "4"
         run: |
-          report=$(ls -t ~/Library/Logs/DiagnosticReports/Stremio* /Library/Logs/DiagnosticReports/Stremio* 2>/dev/null | head -1)
-          [ -n "$report" ] || { echo "no crash report"; exit 0; }
-          echo "$report"
-          python3 - "$report" <<'PY'
-          import json, sys
-          text = open(sys.argv[1]).read()
-          header, _, body = text.partition(chr(10))
-          report = json.loads(body)
-          print(json.dumps(report.get("exception"), indent=1), report.get("asi"), report.get("lastExceptionBacktrace") is not None)
-          images = report.get("usedImages", [])
-          threads = report.get("threads", [])
-          for thread in threads:
-              if not thread.get("triggered"):
-                  continue
-              for frame in thread.get("frames", [])[:30]:
-                  image = images[frame["imageIndex"]] if frame.get("imageIndex") is not None and frame["imageIndex"] < len(images) else {}
-                  print(image.get("name", "?"), frame.get("symbol", hex(frame.get("imageOffset", 0))))
-          for frame in (report.get("lastExceptionBacktrace") or [])[:30]:
-              image = images[frame["imageIndex"]] if frame.get("imageIndex") is not None and frame["imageIndex"] < len(images) else {}
-              print("exc:", image.get("name", "?"), frame.get("symbol", hex(frame.get("imageOffset", 0))))
-          PY
+          "smoke/Stremio Fork.app/Contents/MacOS/Stremio Fork" > smoke/video.log 2>&1 &
+          sleep 25
+          grep -Ev "VK_|The following" smoke/video.log | tail -120
+          if ! pgrep -x "Stremio Fork" > /dev/null; then
+            echo "The app is not running; its last system log lines:"
+            log show --last 2m --style compact --predicate 'process == "Stremio Fork" and (messageType == error or messageType == fault)' | tail -60 || true
+            exit 1
+          fi
+          pkill -TERM -x "Stremio Fork"
+          for i in $(seq 1 20); do pgrep -x "Stremio Fork" > /dev/null || break; sleep 1; done
+          echo "The app ran with mpv and closed"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

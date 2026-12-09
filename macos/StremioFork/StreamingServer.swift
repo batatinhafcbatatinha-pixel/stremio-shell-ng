@@ -52,10 +52,14 @@ final class StreamingServer {
         let log = try? FileHandle(forWritingTo: logURL)
         log?.seekToEndOfFile()
 
+        // server-tuning.js (next to server.js) runs it with the torrent engine
+        // changes described there; without it, server.js as is.
+        let tuning = script.deletingLastPathComponent().appendingPathComponent("server-tuning.js")
         let process = Process()
         process.executableURL = node
-        process.arguments = [script.path]
+        process.arguments = [FileManager.default.fileExists(atPath: tuning.path) ? tuning.path : script.path]
         var childEnvironment = environment
+        childEnvironment["STREMIO_SERVER_JS"] = script.path
         childEnvironment["APP_PATH"] = home.appendingPathComponent("server").path
         process.environment = childEnvironment
         process.standardInput = FileHandle.nullDevice

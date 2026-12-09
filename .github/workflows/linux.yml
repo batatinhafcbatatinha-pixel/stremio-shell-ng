@@ -81,7 +81,7 @@ jobs:
           curl -sf http://127.0.0.1:11480/settings > /dev/null   # the server through the app's own proxy
           pkill -TERM -x stremio-fork
           for i in $(seq 1 20); do pgrep -x stremio-fork > /dev/null || break; sleep 1; done
-          ! pgrep -x stremio-fork && ! pgrep -f 'server/server.js'
+          ! pgrep -x stremio-fork && ! pgrep -f 'server/server'
           echo "Web UI, proxy and streaming server answered; the app and the server closed"
 
       # Only in a release (release.yml calls this workflow with release: true).

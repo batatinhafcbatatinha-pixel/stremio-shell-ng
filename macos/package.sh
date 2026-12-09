@@ -2,7 +2,7 @@
 # Builds the macOS app, universal (Apple Silicon and Intel), unsigned:
 # dist/stremio-fork-macos.zip with "Stremio Fork.app" inside:
 #   Contents/Resources/web            the stremio-web fork build (WEB=<folder>)
-#   Contents/Resources/server/{node,server.js}  the streaming server
+#   Contents/Resources/server/{node,server.js,server-tuning.js}  the streaming server
 # Needs Xcode, xcodegen and the Rust targets (build-core.sh).
 set -eu
 cd "$(dirname "$0")"
@@ -33,6 +33,7 @@ SERVER_JS=build/downloads/server-$SERVER_VERSION.js
 [ -f "$SERVER_JS" ] || curl -fsSL -o "$SERVER_JS" "https://dl.strem.io/server/v$SERVER_VERSION/desktop/server.js"
 check "$SERVER_JS" "$SERVER_SHA256"
 cp "$SERVER_JS" server/server.js
+cp ../server-tuning.js server/
 
 # The icon, from the same picture as the Linux app's.
 mkdir -p Resources build/AppIcon.iconset

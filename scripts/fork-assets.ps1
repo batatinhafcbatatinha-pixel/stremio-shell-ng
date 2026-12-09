@@ -42,7 +42,7 @@ if ($Package) {
     $dist = Join-Path $root "dist\StremioFork"
     if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
     New-Item -ItemType Directory -Force $dist | Out-Null
-    Copy-Item $exe, (Join-Path $root "libmpv-2.dll"), (Join-Path $root "server.js") $dist
+    Copy-Item $exe, (Join-Path $root "libmpv-2.dll"), (Join-Path $root "server.js"), (Join-Path $root "server-tuning.js") $dist
     Copy-Item (Join-Path $root "bin\*") $dist
     Copy-Item -Recurse $web (Join-Path $dist "web")
     Copy-Item -Recurse (Join-Path $root "shaders") (Join-Path $dist "shaders")

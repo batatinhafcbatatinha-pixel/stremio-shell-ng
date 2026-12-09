@@ -35,8 +35,11 @@ fn server_command() -> Result<Command, String> {
         .map_err(|error| format!("Cannot locate the Stremio installation: {error}"))?;
     path.pop();
     let mut command = Command::new(path.join("stremio-runtime.exe"));
+    // server-tuning.js runs the official server.js next to it, with the
+    // torrent engine changes described there; without it, server.js as is.
+    let tuning = path.join("server-tuning.js");
     command
-        .arg(path.join("server.js"))
+        .arg(if tuning.exists() { tuning } else { path.join("server.js") })
         .creation_flags(CREATE_NO_WINDOW);
     Ok(command)
 }

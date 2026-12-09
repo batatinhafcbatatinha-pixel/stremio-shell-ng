@@ -2,7 +2,7 @@
 # Builds the portable Linux package: dist/stremio-fork-linux-x86_64.tar.gz
 #   bin/stremio-fork                        the app
 #   share/stremio-fork/web                  the stremio-web fork build (WEB=<folder>)
-#   share/stremio-fork/server/{node,server.js}  the streaming server
+#   share/stremio-fork/server/{node,server.js,server-tuning.js}  the streaming server
 # WebKitGTK 4.1 and libmpv come from the system (see the README).
 set -eu
 cd "$(dirname "$0")"
@@ -34,6 +34,7 @@ find "$OUT/share/stremio-fork/web" -name '*.map' -delete
 tar -xJf "$NODE_TAR" -O "node-v$NODE_VERSION-linux-x64/bin/node" > "$OUT/share/stremio-fork/server/node"
 chmod +x "$OUT/share/stremio-fork/server/node"
 cp "$SERVER_JS" "$OUT/share/stremio-fork/server/server.js"
+cp ../server-tuning.js "$OUT/share/stremio-fork/server/"
 cp ../images/stremio.png "$OUT/share/stremio-fork/icon.png"
 cp stremio-fork.desktop "$OUT/share/applications/"
 cp install.sh "$OUT/"

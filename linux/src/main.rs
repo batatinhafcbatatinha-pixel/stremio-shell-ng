@@ -121,8 +121,12 @@ fn start_streaming_server() -> Option<Child> {
             Ok(())
         });
     }
+    // server-tuning.js (next to server.js) runs it with the torrent engine
+    // changes described there; without it, server.js as is.
+    let tuning = script.with_file_name("server-tuning.js");
     let child = command
-        .arg(&script)
+        .arg(if tuning.exists() { &tuning } else { &script })
+        .env("STREMIO_SERVER_JS", &script)
         .env("APP_PATH", home.join("server"))
         .stdin(Stdio::null())
         .stdout(log.try_clone().ok()?)

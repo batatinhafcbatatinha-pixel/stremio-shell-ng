@@ -17,6 +17,99 @@ const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 
+// Opt-in, disk-only preparation. Polling renews a lease; leaving expires it.
+function createPreparationRuntime(fs, now = Date.now) {
+    const leases = new Map(), GiB = 1024 ** 3;
+    let timer;
+    function release(key) {
+        const lease = leases.get(key);
+        if (lease) {
+            lease.engine.deselect(lease.selection);
+            leases.delete(key);
+            lease.engineFS.emit('stream-close', lease.engine.infoHash, lease.index);
+        }
+        if (!leases.size && timer) { clearInterval(timer); timer = null; }
+    }
+    function expire() {
+        for (const [key, lease] of leases) if (lease.expires <= now()) release(key);
+    }
+    function active(hash) {
+        expire();
+        return [...leases.values()].some(lease => lease.engine.infoHash === hash);
+    }
+    function budget(base) {
+        expire();
+        const files = new Map();
+        for (const lease of leases.values()) files.set(lease.engine.infoHash + '/' + lease.index, lease.file.length);
+        return Math.max(base, [...files.values()].reduce((sum, size) => sum + size, 0));
+    }
+    function progress(engine, file) {
+        const piece = engine.torrent.pieceLength;
+        const end = Math.floor((file.offset + file.length - 1) / piece);
+        let next = Math.floor(file.offset / piece);
+        while (next <= end && engine.bitfield.get(next)) next++;
+        return Math.min(file.length, Math.max(0, next * piece - file.offset));
+    }
+    function prepare(req, res, getEngine, engineFS, guessFileIdx) {
+        const reply = (code, body) => {
+            res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(body));
+        };
+        expire();
+        const body = req.body || {}, token = body.token;
+        const hash = String(req.params.infoHash).toLowerCase();
+        if (!/^[a-f0-9]{40}$/.test(hash) || typeof token !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(token))
+            return reply(400, { error: 'invalid_request' });
+        const key = hash + ':' + token;
+        if (body.cancel === true) { release(key); return reply(200, { cancelled: true }); }
+        const engine = getEngine(hash);
+        if (!engine || !engine.torrent) return reply(409, { error: 'torrent_not_ready' });
+        let index = Number(req.params.idx);
+        if (index === -1) index = guessFileIdx(engine.torrent.files, {});
+        const file = engine.torrent.files[index];
+        if (!Number.isInteger(index) || !file || !(file.length > 0)) return reply(400, { error: 'invalid_file' });
+        if (engine.buffer || engine.options?.circularBuffer) return reply(409, { error: 'disk_cache_required' });
+        let lease = leases.get(key);
+        if (lease && (lease.engine !== engine || lease.index !== index)) { release(key); lease = null; }
+        const prefix = progress(engine, file);
+        if (!lease) {
+            if (leases.size >= 8) return reply(429, { error: 'too_many_preparations' });
+            const limit = process.platform === 'android' ? 8 * GiB : 64 * GiB;
+            if (file.length > limit) return reply(409, { error: 'file_exceeds_preparation_limit' });
+            let free;
+            try {
+                const disk = fs.statfsSync(engineFS.getCachePath(hash));
+                free = Number(disk.bavail) * Number(disk.bsize);
+            } catch (_) { return reply(409, { error: 'disk_space_unavailable' }); }
+            const reserved = [...leases.values()].reduce((sum, item) =>
+                sum + Math.max(0, item.file.length - progress(item.engine, item.file)), 0);
+            if (!Number.isFinite(free) || file.length - prefix + reserved + GiB / 2 > free)
+                return reply(409, { error: 'insufficient_disk_space' });
+            const piece = engine.torrent.pieceLength;
+            const selection = engine.select(Math.floor(file.offset / piece), Math.floor((file.offset + file.length - 1) / piece), false);
+            selection.readAt = Math.floor(file.offset / piece);
+            lease = { engine, engineFS, file, index, selection, expires: 0, started: now(), speed: 0 };
+            leases.set(key, lease);
+            engineFS.emit('stream-open', hash, index);
+            if (!timer) { timer = setInterval(expire, 5000); timer.unref?.(); }
+        }
+        lease.expires = now() + 30000;
+        engine.swarm.resume();
+        const measured = Math.max(0, Number(engine.swarm.downloadSpeed()) || 0);
+        lease.speed = lease.speed ? lease.speed * 0.8 + measured * 0.2 : measured;
+        const speed = Math.min(measured, lease.speed) * 0.75;
+        const seconds = Number(body.durationSeconds);
+        const duration = Number.isFinite(seconds) && seconds > 0 && seconds <= 7 * 86400 ? seconds : null;
+        const target = duration ? Math.min(file.length, Math.max(32 * 1024 ** 2,
+            file.length - speed * duration + file.length / duration * 30)) : file.length;
+        const ready = prefix >= file.length || (now() - lease.started >= 8000 && prefix >= target);
+        return reply(200, { ready, fileIdx: index, downloaded: prefix, total: file.length, target,
+            waitSeconds: ready ? 0 : speed > 0 ? Math.ceil(Math.max(0, target - prefix) / speed) : null,
+            downloadSpeed: measured, fullDownload: duration === null });
+    }
+    return { prepare, active, budget, progress, release, expire };
+}
+
 // Below this much video already downloaded ahead of what the player reads, the
 // torrent profile's speed limits are lifted: the limits are there to leave
 // bandwidth for other things, not to starve the film. 256 MiB is ~30 s of a
@@ -24,8 +117,10 @@ const Module = require('module');
 const STARVING_AHEAD_BYTES = 256 * 1024 * 1024;
 
 // Helper the patched code calls (one global name, unlikely to clash).
-const PRELUDE = `var __stremioTuning = {
+const PRELUDE = `var __stremioPreparation = (${createPreparationRuntime.toString()})(require("fs"));
+var __stremioTuning = {
     starving: function(engine) {
+        if (engine && __stremioPreparation.active(engine.infoHash)) return true;
         var torrent = engine && engine.torrent;
         if (!torrent || !torrent.pieceLength || !Array.isArray(engine.selection)) return false;
         var aheadPieces = Math.ceil(${STARVING_AHEAD_BYTES} / torrent.pieceLength);
@@ -70,6 +165,18 @@ const PATCHES = [
         find: '"android" === process.platform ? 0 : 2147483648',
         replace: '"android" === process.platform ? 1073741824 : 2147483648',
     },
+    {
+        name: 'preparation endpoint',
+        find: 'router.use(sendCORSHeaders), router.get("/favicon.ico"',
+        replace: 'router.use(sendCORSHeaders), router.post("/:infoHash/:idx/prepare", function(req, res) { __stremioPreparation.prepare(req, res, getEngine, EngineFS, GuessFileIdx); }), router.get("/favicon.ico"',
+    },
+    {
+        name: 'temporary preparation cache budget',
+        find: 'function clearCache(cachePath, toSize, requiredSize, callback) {',
+        replace: 'function clearCache(cachePath, toSize, requiredSize, callback) { toSize = __stremioPreparation.budget(toSize);',
+        needs: 'preparation endpoint',
+    },
+
 ];
 
 function count(source, text) {
@@ -116,7 +223,7 @@ function run(serverPath) {
     return server.exports;
 }
 
-module.exports = { run, patch, PATCHES, STARVING_AHEAD_BYTES };
+module.exports = { run, patch, PATCHES, STARVING_AHEAD_BYTES, createPreparationRuntime };
 
 if (require.main === module) {
     run(process.env.STREMIO_SERVER_JS || path.join(__dirname, 'server.js'));

@@ -92,3 +92,11 @@ changing the user's selection.
 
 mpv handles fonts embedded in the media or subtitle file and installed system
 fonts. Subtitles with separate font URLs stay in the WebUI libass renderer.
+
+## Preparar antes de assistir
+
+O servidor ajustado aceita POST /<infoHash>/<fileIdx>/prepare com token e durationSeconds (opcional). A resposta informa ready, downloaded (bytes consecutivos), total, target e waitSeconds. Sem duração confiável, espera o arquivo completo. A previsão usa 75% da velocidade observada e uma margem de 30 segundos; não é garantia contra futuras quedas de rede.
+
+O cliente renova a preparação a cada 2 segundos e envia o mesmo token com cancel=true ao sair. Sem renovação, a reserva expira em 30 segundos. O orçamento de cache cresce temporariamente para os arquivos em preparação, respeitando espaço livre com reserva de 512 MiB, até 64 GiB por arquivo no desktop ou 8 GiB no Android. Cache só em memória, disco indisponível e espaço insuficiente retornam erro explícito. As configurações persistentes não são alteradas.
+
+Validação: node --test tests/server-tuning.test.cjs

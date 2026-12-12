@@ -82,3 +82,17 @@ test('a stale cancel does not cancel another viewer', () => {
     assert.equal(f.selections.length, 1);
     f.close();
 });
+
+test('packed progress stops at every gap, including invalidated pieces', () => {
+    const f = fixture();
+    const buffer = Buffer.alloc(16, 255);
+    f.engine.bitfield = { buffer, get: i => !!(buffer[i >> 3] & (128 >> (i % 8))) };
+    f.file.offset = 3;
+    f.file.length = 999;
+    f.engine.torrent.pieceLength = 10;
+    for (let gap = 101; gap >= 0; gap--) {
+        buffer.fill(255);
+        buffer[gap >> 3] &= ~(128 >> (gap % 8));
+        assert.equal(f.api.progress(f.engine, f.file), Math.max(0, Math.min(999, gap * 10 - 3)));
+    }
+});

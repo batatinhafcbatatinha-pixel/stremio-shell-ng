@@ -47,6 +47,18 @@ function createPreparationRuntime(fs, now = Date.now) {
         const piece = engine.torrent.pieceLength;
         const end = Math.floor((file.offset + file.length - 1) / piece);
         let next = Math.floor(file.offset / piece);
+        // The bundled bitfield packs eight pieces per byte. Read fresh bytes
+        // on every poll because the engine can invalidate earlier pieces.
+        const bits = engine.bitfield.buffer;
+        if (Buffer.isBuffer(bits)) {
+            while (next <= end && next % 8) {
+                if (!engine.bitfield.get(next)) break;
+                next++;
+            }
+            if (next % 8 === 0) {
+                while (next + 7 <= end && bits[next >> 3] === 255) next += 8;
+            }
+        }
         while (next <= end && engine.bitfield.get(next)) next++;
         return Math.min(file.length, Math.max(0, next * piece - file.offset));
     }

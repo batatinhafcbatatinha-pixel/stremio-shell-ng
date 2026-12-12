@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createPreparationRuntime, patch, PATCHES } = require('../server-tuning');
+const { createPreparationRuntime, createLocationCache, patch, PATCHES } = require('../server-tuning');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
@@ -95,4 +95,25 @@ test('packed progress stops at every gap, including invalidated pieces', () => {
         buffer[gap >> 3] &= ~(128 >> (gap % 8));
         assert.equal(f.api.progress(f.engine, f.file), Math.max(0, Math.min(999, gap * 10 - 3)));
     }
+});
+
+test('drive list is looked up once, shared, and refreshed in the background', () => {
+    let clock = 0, lookups = 0, pending = [];
+    const cached = createLocationCache(() => clock, 60000);
+    const lookup = cb => { lookups++; pending.push(cb); };
+    const results = [];
+    cached((err, v) => results.push(v), lookup);
+    cached((err, v) => results.push(v), lookup);
+    assert.equal(lookups, 1);
+    pending.shift()(null, ['C:\\']);
+    assert.deepEqual(results, [['C:\\'], ['C:\\']]);
+    cached((err, v) => results.push(v), lookup);
+    assert.equal(lookups, 1);
+    clock = 61000;
+    cached((err, v) => results.push(v), lookup);
+    assert.equal(lookups, 2, 'stale list triggers one refresh');
+    assert.equal(results.length, 4, 'stale list still answers at once');
+    pending.shift()(null, ['C:\\', 'D:\\']);
+    cached((err, v) => results.push(v), lookup);
+    assert.deepEqual(results.at(-1), ['C:\\', 'D:\\']);
 });
